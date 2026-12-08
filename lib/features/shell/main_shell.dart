@@ -67,14 +67,22 @@ class _MainShellState extends ConsumerState<MainShell>
   void _openAlarm(AlarmSettings alarm) {
     if (_alarmRouteOpen) return;
     _alarmRouteOpen = true;
-    Navigator.of(context)
-        .push(
-          MaterialPageRoute<void>(
-            fullscreenDialog: true,
-            builder: (_) => AlarmRingScreen(alarm: alarm),
-          ),
-        )
-        .whenComplete(() => _alarmRouteOpen = false);
+    // The ringing provider can update while the tree is building; defer the
+    // navigation so we never mutate the navigator during a build scope.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        _alarmRouteOpen = false;
+        return;
+      }
+      Navigator.of(context)
+          .push(
+            MaterialPageRoute<void>(
+              fullscreenDialog: true,
+              builder: (_) => AlarmRingScreen(alarm: alarm),
+            ),
+          )
+          .whenComplete(() => _alarmRouteOpen = false);
+    });
   }
 
   @override
@@ -82,7 +90,13 @@ class _MainShellState extends ConsumerState<MainShell>
     ref.listen(alarmRingingProvider, (previous, next) {
       final set = next.value;
       if (set == null || set.alarms.isEmpty) return;
-      _openAlarm(set.alarms.first);
+      // Never mutate the navigator synchronously from a listen callback —
+      // that triggers "Tried to build dirty widget in the wrong build scope".
+      final alarm = set.alarms.first;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _openAlarm(alarm);
+      });
     });
 
     final screens = const [

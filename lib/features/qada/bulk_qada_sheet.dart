@@ -68,14 +68,22 @@ class _BulkQadaSheetState extends ConsumerState<BulkQadaSheet> {
   }
 
   Future<void> _save() async {
-    final notifier = ref.read(qadaProvider.notifier);
-    for (final prayer in PrayerType.values) {
-      final value = int.tryParse(_controllers[prayer]!.text.trim()) ?? 0;
-      await notifier.setCustomDebt(prayer, value < 0 ? 0 : value);
-    }
+    final messenger = ScaffoldMessenger.of(context);
+    final values = <PrayerType, int>{
+      for (final prayer in PrayerType.values)
+        prayer: (int.tryParse(_controllers[prayer]!.text.trim()) ?? 0)
+            .clamp(0, 999999),
+    };
+
+    // Release editable focus before async provider rebuilds dispose this sheet.
+    FocusManager.instance.primaryFocus?.unfocus();
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+
+    await ref.read(qadaProvider.notifier).setAllCustomDebts(values);
     if (!mounted) return;
     Navigator.of(context).pop();
-    ScaffoldMessenger.of(context).showSnackBar(
+    messenger.showSnackBar(
       const SnackBar(content: Text(ArabicStrings.qadaPaidCustom)),
     );
   }

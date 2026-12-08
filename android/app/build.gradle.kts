@@ -6,7 +6,9 @@ plugins {
 
 android {
     namespace = "com.muslimpack.muslim_pack"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications 23 / permission_handler_android 13 and their
+    // AndroidX dependencies require compiling against at least API 37.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

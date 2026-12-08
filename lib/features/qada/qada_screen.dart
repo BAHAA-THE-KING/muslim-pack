@@ -216,44 +216,15 @@ class _QadaBody extends ConsumerWidget {
     PrayerType prayer,
     QadaGlobalSummary summary,
   ) async {
-    final controller = TextEditingController(
-      text: summary.forPrayer(prayer).customCount.toString(),
-    );
     final result = await showDialog<int>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(
-          '${ArabicStrings.editCustomQada} - ${prayer.nameAr}',
-        ),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(labelText: ArabicStrings.customBalance),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text(ArabicStrings.cancel),
-          ),
-          FilledButton(
-            onPressed: () {
-              final value = int.tryParse(controller.text.trim());
-              if (value == null || value < 0) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text(ArabicStrings.qadaCountNegative)),
-                );
-                return;
-              }
-              Navigator.of(context).pop(value);
-            },
-            child: const Text(ArabicStrings.save),
-          ),
-        ],
+      builder: (context) => _CustomDebtDialog(
+        prayer: prayer,
+        initialCount: summary.forPrayer(prayer).customCount,
       ),
     );
-    controller.dispose();
     if (result == null) return;
+    if (!context.mounted) return;
     await ref.read(qadaProvider.notifier).setCustomDebt(prayer, result);
   }
 }
@@ -407,6 +378,87 @@ class _MiniPill extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(label, style: const TextStyle(fontSize: 11)),
+    );
+  }
+}
+
+class _CustomDebtDialog extends StatefulWidget {
+  const _CustomDebtDialog({
+    required this.prayer,
+    required this.initialCount,
+  });
+
+  final PrayerType prayer;
+  final int initialCount;
+
+  @override
+  State<_CustomDebtDialog> createState() => _CustomDebtDialogState();
+}
+
+class _CustomDebtDialogState extends State<_CustomDebtDialog> {
+  late final TextEditingController _controller;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialCount.toString());
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final value = int.tryParse(_controller.text.trim());
+    if (value == null || value < 0) {
+      setState(() => _error = ArabicStrings.qadaCountNegative);
+      return;
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
+    Navigator.of(context).pop(value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(
+        '${ArabicStrings.editCustomQada} - ${widget.prayer.nameAr}',
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+              labelText: ArabicStrings.customBalance,
+            ),
+            onSubmitted: (_) => _save(),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text(ArabicStrings.cancel),
+        ),
+        FilledButton(
+          onPressed: _save,
+          child: const Text(ArabicStrings.save),
+        ),
+      ],
     );
   }
 }

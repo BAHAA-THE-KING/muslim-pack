@@ -132,62 +132,23 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   Future<void> _showManualCoordinates() async {
-    final latController = TextEditingController(text: _latitude.toString());
-    final lonController = TextEditingController(text: _longitude.toString());
-    final nameController = TextEditingController(text: _locationName);
-    final result = await showDialog<bool>(
+    final result = await showDialog<_ManualLocationInput>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text(ArabicStrings.enterCoordinatesManually),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameController,
-              decoration: const InputDecoration(labelText: ArabicStrings.locationName),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: latController,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-              decoration: const InputDecoration(labelText: ArabicStrings.latitude),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: lonController,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-              decoration: const InputDecoration(labelText: ArabicStrings.longitude),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text(ArabicStrings.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text(ArabicStrings.save),
-          ),
-        ],
+      builder: (context) => _ManualCoordinatesDialog(
+        name: _locationName,
+        latitude: _latitude,
+        longitude: _longitude,
       ),
     );
-    if (result == true) {
-      final lat = double.tryParse(latController.text.trim());
-      final lon = double.tryParse(lonController.text.trim());
-      if (lat != null && lon != null && lat.abs() <= 90 && lon.abs() <= 180) {
-        setState(() {
-          _latitude = lat;
-          _longitude = lon;
-          if (nameController.text.trim().isNotEmpty) {
-            _locationName = nameController.text.trim();
-          }
-        });
+    if (result == null) return;
+    if (!mounted) return;
+    setState(() {
+      _latitude = result.latitude;
+      _longitude = result.longitude;
+      if (result.name.isNotEmpty) {
+        _locationName = result.name;
       }
-    }
-    latController.dispose();
-    lonController.dispose();
-    nameController.dispose();
+    });
   }
 
   Future<void> _requestPermission(String kind) async {
@@ -244,6 +205,13 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   Future<void> _finish() async {
     if (_saving) return;
     setState(() => _saving = true);
+    // Detach TextFields from focus before the home route swaps to MainShell,
+    // otherwise disposing controllers mid-frame throws:
+    // "TextEditingController was used after being disposed".
+    FocusManager.instance.primaryFocus?.unfocus();
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+
     try {
       final next = _base.copyWith(
         locationName: _locationName.trim(),
@@ -254,25 +222,25 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         themeSeedHex: _seedHex,
         themePresetId: _presetId,
       );
-      for (final prayer in PrayerType.values) {
-        await ref
-            .read(qadaRepositoryProvider)
-            .setCustomDebt(prayer, _hasPreviousQada ? _counts[prayer]! : 0);
-      }
+      final debts = <PrayerType, int>{
+        for (final prayer in PrayerType.values)
+          prayer: _hasPreviousQada ? (_counts[prayer] ?? 0) : 0,
+      };
+      await ref.read(qadaRepositoryProvider).setAllCustomDebts(debts);
       await ref.read(settingsProvider.notifier).completeOnboarding(next);
       try {
         await ref.read(reconciliationServiceProvider).reconcile();
       } catch (_) {
         // Non-fatal; reconciliation retries on resume.
       }
+      // Do not setState after a successful onboard — MaterialApp replaces this
+      // widget with MainShell and dispose() will clean up controllers.
     } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${ArabicStrings.errorGeneric}\n$error')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _saving = false);
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${ArabicStrings.errorGeneric}\n$error')),
+      );
     }
   }
 
@@ -748,6 +716,137 @@ class _PermissionCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _ManualLocationInput {
+  const _ManualLocationInput({
+    required this.name,
+    required this.latitude,
+    required this.longitude,
+  });
+
+  final String name;
+  final double latitude;
+  final double longitude;
+}
+
+class _ManualCoordinatesDialog extends StatefulWidget {
+  const _ManualCoordinatesDialog({
+    required this.name,
+    required this.latitude,
+    required this.longitude,
+  });
+
+  final String name;
+  final double latitude;
+  final double longitude;
+
+  @override
+  State<_ManualCoordinatesDialog> createState() =>
+      _ManualCoordinatesDialogState();
+}
+
+class _ManualCoordinatesDialogState extends State<_ManualCoordinatesDialog> {
+  late final TextEditingController _name;
+  late final TextEditingController _latitude;
+  late final TextEditingController _longitude;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _name = TextEditingController(text: widget.name);
+    _latitude = TextEditingController(text: widget.latitude.toString());
+    _longitude = TextEditingController(text: widget.longitude.toString());
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _latitude.dispose();
+    _longitude.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final latitude = double.tryParse(_latitude.text.trim());
+    final longitude = double.tryParse(_longitude.text.trim());
+    if (latitude == null ||
+        longitude == null ||
+        latitude.abs() > 90 ||
+        longitude.abs() > 180) {
+      setState(() => _error = ArabicStrings.invalidCoordinates);
+      return;
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
+    Navigator.of(context).pop(
+      _ManualLocationInput(
+        name: _name.text.trim(),
+        latitude: latitude,
+        longitude: longitude,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text(ArabicStrings.enterCoordinatesManually),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: _name,
+              decoration: const InputDecoration(
+                labelText: ArabicStrings.locationName,
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _latitude,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+                signed: true,
+              ),
+              decoration: const InputDecoration(
+                labelText: ArabicStrings.latitude,
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _longitude,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+                signed: true,
+              ),
+              decoration: const InputDecoration(
+                labelText: ArabicStrings.longitude,
+              ),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text(ArabicStrings.cancel),
+        ),
+        FilledButton(
+          onPressed: _save,
+          child: const Text(ArabicStrings.save),
+        ),
+      ],
     );
   }
 }

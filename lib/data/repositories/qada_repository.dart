@@ -75,6 +75,23 @@ class QadaRepository {
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
+  /// Writes every prayer's custom debt in one transaction so UI sheets can
+  /// save without firing five separate provider invalidations.
+  Future<void> setAllCustomDebts(Map<PrayerType, int> counts) async {
+    final db = await _database.database;
+    final updatedAt = DateTime.now().toIso8601String();
+    await db.transaction((txn) async {
+      for (final prayer in PrayerType.values) {
+        final safeCount = (counts[prayer] ?? 0) < 0 ? 0 : (counts[prayer] ?? 0);
+        await txn.insert('custom_debts', {
+          'prayer': prayer.dbKey,
+          'count': safeCount,
+          'updated_at': updatedAt,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+    });
+  }
+
   Future<void> addCustomDebt(PrayerType prayer, int delta) async {
     final db = await _database.database;
     final current = await getCustomCount(prayer);

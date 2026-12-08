@@ -79,6 +79,8 @@ class ArabicStrings {
   static const latitude = 'خط العرض';
   static const longitude = 'خط الطول';
   static const locationName = 'اسم الموقع';
+  static const invalidCoordinates =
+      'أدخل خط عرض بين -90 و90 وخط طول بين -180 و180.';
   static const calculationMethod = 'طريقة الحساب';
   static const madhab = 'المذهب الفقهي';
   static const madhabShafi = 'الشافعي';

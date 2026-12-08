@@ -89,13 +89,17 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
 
   Future<void> saveSettings(AppSettings next) => _persist(next);
 
-  Future<void> completeOnboarding(AppSettings next) {
-    return _persist(
-      next.copyWith(
-        onboarded: true,
-        trackingStartDate: DateKeys.todayKey(),
-      ),
+  Future<void> completeOnboarding(AppSettings next) async {
+    final saved = next.copyWith(
+      onboarded: true,
+      trackingStartDate: DateKeys.todayKey(),
     );
+    await ref.read(settingsRepositoryProvider).saveSettings(saved);
+    // Yield once so OnboardingScreen can finish unfocus/layout before
+    // MaterialApp swaps home to MainShell (avoids disposed-controller asserts).
+    await Future<void>.delayed(Duration.zero);
+    state = AsyncData(saved);
+    await ref.read(reminderSchedulerProvider).rescheduleAll();
   }
 
   Future<void> setThemePreset(String presetId, String seedHex) {
@@ -644,6 +648,13 @@ class QadaNotifier extends AsyncNotifier<QadaGlobalSummary> {
 
   Future<void> setCustomDebt(PrayerType prayer, int count) async {
     await ref.read(qadaRepositoryProvider).setCustomDebt(prayer, count);
+    state = AsyncData(await ref.read(qadaRepositoryProvider).getSummary());
+    ref.invalidate(todayProvider);
+    ref.invalidate(calendarProvider);
+  }
+
+  Future<void> setAllCustomDebts(Map<PrayerType, int> counts) async {
+    await ref.read(qadaRepositoryProvider).setAllCustomDebts(counts);
     state = AsyncData(await ref.read(qadaRepositoryProvider).getSummary());
     ref.invalidate(todayProvider);
     ref.invalidate(calendarProvider);

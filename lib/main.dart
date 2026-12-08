@@ -75,19 +75,24 @@ class MuslimPackApp extends ConsumerWidget {
           child: child ?? const SizedBox.shrink(),
         );
       },
+      // Keys keep Element identity stable across theme-only settings rebuilds
+      // and make the onboarded→MainShell swap explicit.
       home: settingsAsync.isLoading
-          ? const _SplashScreen()
+          ? const _SplashScreen(key: ValueKey('splash'))
           : settingsAsync.hasError
-          ? _BootstrapError(error: settingsAsync.error!)
+          ? _BootstrapError(
+              key: const ValueKey('bootstrap-error'),
+              error: settingsAsync.error!,
+            )
           : settings.onboarded
-          ? const MainShell()
-          : const OnboardingScreen(),
+          ? const MainShell(key: ValueKey('main-shell'))
+          : const OnboardingScreen(key: ValueKey('onboarding')),
     );
   }
 }
 
 class _SplashScreen extends StatelessWidget {
-  const _SplashScreen();
+  const _SplashScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -112,7 +117,7 @@ class _SplashScreen extends StatelessWidget {
 }
 
 class _BootstrapError extends ConsumerWidget {
-  const _BootstrapError({required this.error});
+  const _BootstrapError({super.key, required this.error});
 
   final Object error;
 
