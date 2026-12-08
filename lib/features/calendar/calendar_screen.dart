@@ -1,0 +1,363 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+
+import '../../core/constants/arabic_strings.dart';
+import '../../core/theme/prayer_status_colors.dart';
+import '../../core/utils/date_keys.dart';
+import '../../core/utils/hijri_converter.dart';
+import '../../domain/models/enums.dart';
+import '../../providers/app_providers.dart';
+import 'day_detail_sheet.dart';
+
+class CalendarScreen extends ConsumerWidget {
+  const CalendarScreen({super.key});
+
+  static const List<String> _weekdays = [
+    'السبت',
+    'الأحد',
+    'الاثنين',
+    'الثلاثاء',
+    'الأربعاء',
+    'الخميس',
+    'الجمعة',
+  ];
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(calendarProvider);
+    return async.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (error, _) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.error_outline_rounded, size: 44),
+              const SizedBox(height: 12),
+              Text('${ArabicStrings.errorGeneric}\n$error', textAlign: TextAlign.center),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: () => ref.invalidate(calendarProvider),
+                child: const Text(ArabicStrings.retry),
+              ),
+            ],
+          ),
+        ),
+      ),
+      data: (state) => _CalendarBody(state: state, weekdays: _weekdays),
+    );
+  }
+}
+
+class _CalendarBody extends ConsumerWidget {
+  const _CalendarBody({required this.state, required this.weekdays});
+
+  final CalendarState state;
+  final List<String> weekdays;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final monthTitle = DateFormat('MMMM y', 'ar').format(state.month);
+    final first = DateKeys.firstDayOfMonth(state.month);
+    final last = DateKeys.lastDayOfMonth(state.month);
+    final h1 = HijriDate.fromGregorian(
+      first,
+      offsetDays: state.settings.hijriOffsetDays,
+    );
+    final h2 = HijriDate.fromGregorian(
+      last,
+      offsetDays: state.settings.hijriOffsetDays,
+    );
+    final hijriSubtitle = h1.month == h2.month
+        ? '${h2.monthName} ${h2.year} هـ'
+        : '${h1.monthName} - ${h2.monthName} ${h2.year} هـ';
+
+    final leading = (first.weekday - DateTime.saturday) % 7;
+    final days = DateKeys.daysInMonth(first.year, first.month);
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      children: [
+        Row(
+          children: [
+            IconButton(
+              tooltip: ArabicStrings.previous,
+              onPressed: () => ref.read(calendarProvider.notifier).changeMonth(-1),
+              icon: const Icon(Icons.chevron_right_rounded),
+            ),
+            Expanded(
+              child: Column(
+                children: [
+                  Text(
+                    monthTitle,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  Text(
+                    hijriSubtitle,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: ArabicStrings.next,
+              onPressed: () => ref.read(calendarProvider.notifier).changeMonth(1),
+              icon: const Icon(Icons.chevron_left_rounded),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              onPressed: () => ref.read(calendarProvider.notifier).goToToday(),
+              icon: const Icon(Icons.today_rounded),
+              tooltip: ArabicStrings.todayTitle,
+            ),
+            const Spacer(),
+          ],
+        ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _SummaryChip(
+              label: ArabicStrings.summaryOnTime,
+              value: state.doneOnTimeCount,
+              color: context.prayerStatusColors.doneOnTime,
+            ),
+            _SummaryChip(
+              label: ArabicStrings.summaryQada,
+              value: state.qadaDoneCount,
+              color: context.prayerStatusColors.qadaDone,
+            ),
+            _SummaryChip(
+              label: ArabicStrings.summaryMissed,
+              value: state.missedCount,
+              color: context.prayerStatusColors.missed,
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            for (final day in weekdays)
+              Expanded(
+                child: Center(
+                  child: Text(
+                    day,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 7,
+            mainAxisSpacing: 6,
+            crossAxisSpacing: 3,
+            childAspectRatio: 0.78,
+          ),
+          itemCount: leading + days,
+          itemBuilder: (context, index) {
+            if (index < leading) return const SizedBox.shrink();
+            final dayNumber = index - leading + 1;
+            final date = DateTime(first.year, first.month, dayNumber);
+            final dateKey = DateKeys.toDateKey(date);
+            return _DayCell(
+              dateKey: dateKey,
+              dayNumber: dayNumber,
+              isToday: DateKeys.isSameDay(date, state.now),
+              tracked: state.isTracked(dateKey),
+              statuses: state.statusesFor(dateKey),
+              fullyComplete: state.isTracked(dateKey) && state.isFullyComplete(dateKey),
+            );
+          },
+        ),
+        const SizedBox(height: 16),
+        _Legend(),
+        const SizedBox(height: 6),
+        Text(
+          ArabicStrings.tapDayToInspect,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SummaryChip extends StatelessWidget {
+  const _SummaryChip({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  final String label;
+  final int value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Text(
+        '$label: $value',
+        style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 12),
+      ),
+    );
+  }
+}
+
+class _DayCell extends StatelessWidget {
+  const _DayCell({
+    required this.dateKey,
+    required this.dayNumber,
+    required this.isToday,
+    required this.tracked,
+    required this.statuses,
+    required this.fullyComplete,
+  });
+
+  final String dateKey;
+  final int dayNumber;
+  final bool isToday;
+  final bool tracked;
+  final Map<PrayerType, PrayerStatus> statuses;
+  final bool fullyComplete;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = context.prayerStatusColors;
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: () => showDayDetailSheet(context, dateKey),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+        decoration: BoxDecoration(
+          color: fullyComplete
+              ? colors.doneOnTime.withValues(alpha: 0.12)
+              : theme.colorScheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isToday
+                ? theme.colorScheme.primary
+                : theme.colorScheme.outlineVariant.withValues(alpha: 0.6),
+            width: isToday ? 1.6 : 1,
+          ),
+        ),
+        child: Column(
+          children: [
+            Text(
+              '$dayNumber',
+              style: theme.textTheme.labelMedium?.copyWith(
+                fontWeight: isToday ? FontWeight.w900 : FontWeight.w600,
+                color: tracked
+                    ? theme.colorScheme.onSurface
+                    : theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+              ),
+            ),
+            const Spacer(),
+            Row(
+              children: [
+                for (final prayer in PrayerType.values)
+                  Expanded(
+                    child: Container(
+                      height: 5,
+                      margin: const EdgeInsets.symmetric(horizontal: 0.5),
+                      decoration: BoxDecoration(
+                        color: tracked
+                            ? _statusColor(statuses[prayer], colors)
+                            : colors.upcoming.withValues(alpha: 0.35),
+                        borderRadius: BorderRadius.circular(3),
+                        border: statuses[prayer] == PrayerStatus.qadaDone
+                            ? Border.all(color: colors.qadaDoneBorder, width: 0.8)
+                            : null,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Color _statusColor(PrayerStatus? status, PrayerStatusColors colors) {
+    switch (status) {
+      case PrayerStatus.doneOnTime:
+        return colors.doneOnTime;
+      case PrayerStatus.qadaDone:
+        return colors.qadaDone;
+      case PrayerStatus.missed:
+        return colors.missed;
+      case PrayerStatus.activePending:
+        return colors.activePending;
+      case PrayerStatus.upcoming:
+      case null:
+        return colors.upcoming;
+    }
+  }
+}
+
+class _Legend extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.prayerStatusColors;
+    final items = <(String, Color)>[
+      (ArabicStrings.statusDoneOnTime, colors.doneOnTime),
+      (ArabicStrings.statusQadaDone, colors.qadaDone),
+      (ArabicStrings.statusMissed, colors.missed),
+      (ArabicStrings.statusActivePending, colors.activePending),
+    ];
+    return Wrap(
+      spacing: 14,
+      runSpacing: 8,
+      children: [
+        for (final item in items)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  color: item.$2,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+              const SizedBox(width: 5),
+              Text(item.$1, style: const TextStyle(fontSize: 11)),
+            ],
+          ),
+      ],
+    );
+  }
+}

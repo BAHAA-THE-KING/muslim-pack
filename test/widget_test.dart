@@ -1,30 +1,57 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 
-import 'package:muslim_pack/main.dart';
+import 'package:muslim_pack/core/constants/arabic_strings.dart';
+import 'package:muslim_pack/core/theme/app_theme.dart';
+import 'package:muslim_pack/core/theme/prayer_status_colors.dart';
+import 'package:muslim_pack/core/theme/theme_presets.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  group('AppTheme', () {
+    test('builds a Material 3 light theme with status extensions', () {
+      final theme = AppTheme.build(
+        ThemePresets.byId('emerald').seedColor,
+        Brightness.light,
+      );
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+      expect(theme.useMaterial3, isTrue);
+      expect(theme.brightness, Brightness.light);
+      expect(theme.extension<PrayerStatusColors>(), PrayerStatusColors.light);
+    });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    test('builds a dark theme with dark status extensions', () {
+      final theme = AppTheme.build(
+        ThemePresets.byId('plum').seedColor,
+        Brightness.dark,
+      );
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+      expect(theme.brightness, Brightness.dark);
+      expect(theme.extension<PrayerStatusColors>(), PrayerStatusColors.dark);
+    });
+  });
+
+  testWidgets('renders the Arabic app name inside an RTL MaterialApp', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.build(
+          ThemePresets.byId('emerald').seedColor,
+          Brightness.light,
+        ),
+        home: const Scaffold(
+          body: Directionality(
+            textDirection: TextDirection.rtl,
+            child: Center(child: Text(ArabicStrings.appName)),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text(ArabicStrings.appName), findsOneWidget);
+    expect(
+      Directionality.of(tester.element(find.text(ArabicStrings.appName))),
+      TextDirection.rtl,
+    );
   });
 }
