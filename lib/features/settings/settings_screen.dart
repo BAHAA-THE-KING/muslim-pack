@@ -689,13 +689,17 @@ class _PrayerSection extends ConsumerWidget {
         const SizedBox(height: 4),
         DropdownButtonFormField<String>(
           initialValue: settings.calculationMethod,
+          isExpanded: true,
           decoration: const InputDecoration(
             labelText: ArabicStrings.calculationMethod,
             prefixIcon: Icon(Icons.calculate_outlined),
           ),
           items: [
             for (final entry in _calculationMethods.entries)
-              DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+              DropdownMenuItem(
+                value: entry.key,
+                child: _DropdownLabel(entry.value),
+              ),
           ],
           onChanged: (value) {
             if (value != null) notifier.setCalculationMethod(value);
@@ -741,15 +745,28 @@ class _PrayerSection extends ConsumerWidget {
         const Divider(height: 28),
         DropdownButtonFormField<int>(
           initialValue: settings.repeatIntervalMinutes,
+          isExpanded: true,
           decoration: const InputDecoration(
             labelText: ArabicStrings.repeatInterval,
             prefixIcon: Icon(Icons.repeat_rounded),
           ),
           items: const [
-            DropdownMenuItem(value: 10, child: Text('10 دقائق')),
-            DropdownMenuItem(value: 15, child: Text('15 دقيقة')),
-            DropdownMenuItem(value: 20, child: Text('20 دقيقة')),
-            DropdownMenuItem(value: 30, child: Text('30 دقيقة')),
+            DropdownMenuItem(
+              value: 10,
+              child: _DropdownLabel('10 دقائق'),
+            ),
+            DropdownMenuItem(
+              value: 15,
+              child: _DropdownLabel('15 دقيقة'),
+            ),
+            DropdownMenuItem(
+              value: 20,
+              child: _DropdownLabel('20 دقيقة'),
+            ),
+            DropdownMenuItem(
+              value: 30,
+              child: _DropdownLabel('30 دقيقة'),
+            ),
           ],
           onChanged: (value) {
             if (value != null) notifier.setRepeatInterval(value);
@@ -758,6 +775,7 @@ class _PrayerSection extends ConsumerWidget {
         const SizedBox(height: 12),
         DropdownButtonFormField<int>(
           initialValue: settings.preReminderMinutes,
+          isExpanded: true,
           decoration: const InputDecoration(
             labelText: ArabicStrings.preReminder,
             prefixIcon: Icon(Icons.notifications_active_outlined),
@@ -765,12 +783,24 @@ class _PrayerSection extends ConsumerWidget {
           items: const [
             DropdownMenuItem(
               value: 0,
-              child: Text(ArabicStrings.disabled),
+              child: _DropdownLabel(ArabicStrings.disabled),
             ),
-            DropdownMenuItem(value: 5, child: Text('5 دقائق')),
-            DropdownMenuItem(value: 10, child: Text('10 دقائق')),
-            DropdownMenuItem(value: 15, child: Text('15 دقيقة')),
-            DropdownMenuItem(value: 20, child: Text('20 دقيقة')),
+            DropdownMenuItem(
+              value: 5,
+              child: _DropdownLabel('5 دقائق'),
+            ),
+            DropdownMenuItem(
+              value: 10,
+              child: _DropdownLabel('10 دقائق'),
+            ),
+            DropdownMenuItem(
+              value: 15,
+              child: _DropdownLabel('15 دقيقة'),
+            ),
+            DropdownMenuItem(
+              value: 20,
+              child: _DropdownLabel('20 دقيقة'),
+            ),
           ],
           onChanged: (value) {
             if (value != null) notifier.setPreReminder(value);
@@ -779,6 +809,7 @@ class _PrayerSection extends ConsumerWidget {
         const SizedBox(height: 12),
         DropdownButtonFormField<FajrCutoffMode>(
           initialValue: settings.fajrCutoffMode,
+          isExpanded: true,
           decoration: const InputDecoration(
             labelText: ArabicStrings.fajrCutoff,
             prefixIcon: Icon(Icons.wb_twilight_rounded),
@@ -786,11 +817,11 @@ class _PrayerSection extends ConsumerWidget {
           items: const [
             DropdownMenuItem(
               value: FajrCutoffMode.sunrise,
-              child: Text(ArabicStrings.fajrCutoffSunrise),
+              child: _DropdownLabel(ArabicStrings.fajrCutoffSunrise),
             ),
             DropdownMenuItem(
               value: FajrCutoffMode.dhuhr,
-              child: Text(ArabicStrings.fajrCutoffDhuhr),
+              child: _DropdownLabel(ArabicStrings.fajrCutoffDhuhr),
             ),
           ],
           onChanged: (value) {
@@ -800,18 +831,20 @@ class _PrayerSection extends ConsumerWidget {
         const SizedBox(height: 12),
         DropdownButtonFormField<IshaNagCutoffMode>(
           initialValue: settings.ishaNagCutoffMode,
+          isExpanded: true,
           decoration: const InputDecoration(
             labelText: ArabicStrings.ishaCutoff,
+            helperText: ArabicStrings.ishaCutoffMidnightHint,
             prefixIcon: Icon(Icons.nightlight_round),
           ),
           items: const [
             DropdownMenuItem(
               value: IshaNagCutoffMode.islamicMidnight,
-              child: Text(ArabicStrings.ishaCutoffMidnight),
+              child: _DropdownLabel(ArabicStrings.ishaCutoffMidnight),
             ),
             DropdownMenuItem(
               value: IshaNagCutoffMode.fajr,
-              child: Text(ArabicStrings.ishaCutoffFajr),
+              child: _DropdownLabel(ArabicStrings.ishaCutoffFajr),
             ),
           ],
           onChanged: (value) {
@@ -821,6 +854,7 @@ class _PrayerSection extends ConsumerWidget {
         const SizedBox(height: 12),
         DropdownButtonFormField<int>(
           initialValue: settings.maxRepeatsPerPrayer,
+          isExpanded: true,
           decoration: const InputDecoration(
             labelText: ArabicStrings.maxRepeats,
             prefixIcon: Icon(Icons.filter_9_plus_rounded),
@@ -828,11 +862,20 @@ class _PrayerSection extends ConsumerWidget {
           items: const [
             DropdownMenuItem(
               value: 0,
-              child: Text(ArabicStrings.unlimited),
+              child: _DropdownLabel(ArabicStrings.unlimited),
             ),
-            DropdownMenuItem(value: 3, child: Text('3 مرات')),
-            DropdownMenuItem(value: 5, child: Text('5 مرات')),
-            DropdownMenuItem(value: 8, child: Text('8 مرات')),
+            DropdownMenuItem(
+              value: 3,
+              child: _DropdownLabel('3 مرات'),
+            ),
+            DropdownMenuItem(
+              value: 5,
+              child: _DropdownLabel('5 مرات'),
+            ),
+            DropdownMenuItem(
+              value: 8,
+              child: _DropdownLabel('8 مرات'),
+            ),
           ],
           onChanged: (value) {
             if (value != null) notifier.setMaxRepeats(value);
@@ -1212,6 +1255,23 @@ class _OffsetRow extends StatelessWidget {
   }
 }
 
+/// Keeps long Arabic dropdown labels inside their allotted width.
+class _DropdownLabel extends StatelessWidget {
+  const _DropdownLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+    );
+  }
+}
+
 class _AlertModeRow extends StatelessWidget {
   const _AlertModeRow({
     required this.prayer,
@@ -1246,13 +1306,14 @@ class _AlertModeRow extends StatelessWidget {
           Expanded(
             child: DropdownButtonFormField<PrayerAlertMode>(
               initialValue: mode,
+              isExpanded: true,
               isDense: true,
               decoration: const InputDecoration(isDense: true),
               items: [
                 for (final option in PrayerAlertMode.values)
                   DropdownMenuItem(
                     value: option,
-                    child: Text(option.nameAr),
+                    child: _DropdownLabel(option.nameAr),
                   ),
               ],
               onChanged: (value) {

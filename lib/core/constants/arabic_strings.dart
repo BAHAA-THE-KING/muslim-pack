@@ -200,7 +200,8 @@ class ArabicStrings {
   static const fajrCutoffSunrise = 'عند الشروق (موصى به)';
   static const fajrCutoffDhuhr = 'الاستمرار حتى الظهر';
   static const ishaCutoff = 'نهاية تكرار العشاء ليلاً';
-  static const ishaCutoffMidnight = 'عند منتصف الليل الشرعي (لعدم الإيقاظ ليلاً)';
+  static const ishaCutoffMidnight = 'عند منتصف الليل الشرعي';
+  static const ishaCutoffMidnightHint = 'يتوقف التذكير ليلاً حتى لا يوقظك';
   static const ishaCutoffFajr = 'الاستمرار حتى الفجر';
   static const maxRepeats = 'الحد الأقصى للتكرار';
   static const unlimited = 'غير محدود';
