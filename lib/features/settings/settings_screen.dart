@@ -712,6 +712,13 @@ class _PrayerSection extends ConsumerWidget {
             fontWeight: FontWeight.w800,
           ),
         ),
+        const SizedBox(height: 4),
+        Text(
+          ArabicStrings.madhabHint,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
         const SizedBox(height: 8),
         SegmentedButton<String>(
           segments: const [

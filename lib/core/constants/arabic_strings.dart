@@ -85,6 +85,8 @@ class ArabicStrings {
   static const madhab = 'المذهب الفقهي';
   static const madhabShafi = 'الشافعي';
   static const madhabHanafi = 'الحنفي';
+  static const madhabHint =
+      'يؤثر فقط على وقت صلاة العصر: الشافعي عند ظلٍّ بطول الجسم، والحنفي عند ظلٍّ بطولين (فيتأخر العصر).';
   static const themeColor = 'لون التطبيق';
   static const permissionsIntro =
       'لكي تعمل التنبيهات بدقة في الخلفية، يلزم منح الأذونات التالية.';

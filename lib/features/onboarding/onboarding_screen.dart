@@ -402,6 +402,20 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           },
         ),
         const SizedBox(height: 14),
+        Text(
+          ArabicStrings.madhab,
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          ArabicStrings.madhabHint,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 8),
         SegmentedButton<String>(
           segments: const [
             ButtonSegment(value: 'shafi', label: Text(ArabicStrings.madhabShafi)),
