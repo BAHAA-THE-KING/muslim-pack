@@ -116,6 +116,8 @@ class ArabicStrings {
 
   // Calendar
   static const calendarTitle = 'التقويم';
+  static const goToToday = 'اليوم';
+  static const pickMonth = 'اختيار شهر';
   static const summaryOnTime = 'في وقتها';
   static const summaryQada = 'مقضية';
   static const summaryMissed = 'فائتة غير مقضية';

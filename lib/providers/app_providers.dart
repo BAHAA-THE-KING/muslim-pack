@@ -561,6 +561,13 @@ class CalendarNotifier extends AsyncNotifier<CalendarState> {
     );
   }
 
+  Future<void> goToMonth(DateTime month) async {
+    final settings = await ref.read(settingsRepositoryProvider).getSettings();
+    state = AsyncData(
+      await _load(settings, DateKeys.firstDayOfMonth(month)),
+    );
+  }
+
   ComputedPrayerWindow windowFor(String dateKey, PrayerType prayer) {
     final settings = state.value?.settings;
     if (settings == null) {

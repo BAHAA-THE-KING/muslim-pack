@@ -57,6 +57,27 @@ class _CalendarBody extends ConsumerWidget {
   final CalendarState state;
   final List<String> weekdays;
 
+  /// Empty cells before day 1 when the week starts on Saturday.
+  /// Dart's `%` keeps a negative sign, so add `+ 7` before normalizing.
+  static int _leadingBlanks(DateTime firstOfMonth) {
+    return (firstOfMonth.weekday - DateTime.saturday + 7) % 7;
+  }
+
+  Future<void> _pickMonth(BuildContext context, WidgetRef ref) async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: state.month,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+      helpText: ArabicStrings.pickMonth,
+      cancelText: ArabicStrings.cancel,
+      confirmText: ArabicStrings.save,
+      locale: const Locale('ar'),
+    );
+    if (picked == null) return;
+    await ref.read(calendarProvider.notifier).goToMonth(picked);
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
@@ -75,57 +96,68 @@ class _CalendarBody extends ConsumerWidget {
         ? '${h2.monthName} ${h2.year} هـ'
         : '${h1.monthName} - ${h2.monthName} ${h2.year} هـ';
 
-    final leading = (first.weekday - DateTime.saturday) % 7;
+    final leading = _leadingBlanks(first);
     final days = DateKeys.daysInMonth(first.year, first.month);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
+        // RTL Row: first child sits on the right, last on the left.
+        // arrow_back / arrow_forward use matchTextDirection so they flip in RTL.
         Row(
           children: [
             IconButton(
               tooltip: ArabicStrings.previous,
-              onPressed: () => ref.read(calendarProvider.notifier).changeMonth(-1),
-              icon: const Icon(Icons.chevron_right_rounded),
+              onPressed: () =>
+                  ref.read(calendarProvider.notifier).changeMonth(-1),
+              icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
             ),
             Expanded(
-              child: Column(
-                children: [
-                  Text(
-                    monthTitle,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w900,
-                    ),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => _pickMonth(context, ref),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 6,
+                    horizontal: 8,
                   ),
-                  Text(
-                    hijriSubtitle,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
+                  child: Column(
+                    children: [
+                      Text(
+                        monthTitle,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      Text(
+                        hijriSubtitle,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
             IconButton(
               tooltip: ArabicStrings.next,
-              onPressed: () => ref.read(calendarProvider.notifier).changeMonth(1),
-              icon: const Icon(Icons.chevron_left_rounded),
+              onPressed: () =>
+                  ref.read(calendarProvider.notifier).changeMonth(1),
+              icon: const Icon(Icons.arrow_forward_ios_rounded, size: 18),
             ),
           ],
         ),
         const SizedBox(height: 6),
-        Row(
-          children: [
-            IconButton(
-              visualDensity: VisualDensity.compact,
-              onPressed: () => ref.read(calendarProvider.notifier).goToToday(),
-              icon: const Icon(Icons.today_rounded),
-              tooltip: ArabicStrings.todayTitle,
-            ),
-            const Spacer(),
-          ],
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            onPressed: () => ref.read(calendarProvider.notifier).goToToday(),
+            icon: const Icon(Icons.today_rounded, size: 18),
+            label: const Text(ArabicStrings.goToToday),
+          ),
         ),
         Wrap(
           spacing: 8,
