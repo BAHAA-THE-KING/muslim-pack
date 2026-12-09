@@ -183,7 +183,7 @@ class _AlarmRingScreenState extends ConsumerState<AlarmRingScreen>
       }
     }
     if (!mounted) return;
-    Navigator.of(context).maybePop();
+    Navigator.of(context).pop();
   }
 
   Future<void> _snooze() async {
@@ -196,7 +196,7 @@ class _AlarmRingScreenState extends ConsumerState<AlarmRingScreen>
       // Scheduling is best-effort.
     }
     if (!mounted) return;
-    Navigator.of(context).maybePop();
+    Navigator.of(context).pop();
   }
 }
 
