@@ -94,11 +94,12 @@ class PermissionHealthService {
   Future<void> openAppSettingsPage() => openAppSettings();
 
   /// Requests every permission that matters for background reminders.
+  /// Location is intentionally excluded: it is only requested on demand when
+  /// the user taps GPS auto-detect (see [currentPosition]).
   Future<PermissionHealth> requestAll() async {
     await requestNotifications();
     await requestExactAlarms();
     await requestBatteryUnrestricted();
-    await requestLocation();
     return check();
   }
 

@@ -1029,12 +1029,6 @@ class _HealthSection extends StatelessWidget {
             granted: current.batteryUnrestricted,
             onRequest: () => onRequest('battery'),
           ),
-          _HealthRow(
-            icon: Icons.place_rounded,
-            title: ArabicStrings.healthLocation,
-            granted: current.location,
-            onRequest: () => onRequest('location'),
-          ),
         ],
         if (loading && current != null) ...[
           const SizedBox(height: 8),

@@ -498,13 +498,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             granted: _health.fullScreenIntent,
             onRequest: () => _requestPermission('fullscreen'),
           ),
-          _PermissionCard(
-            icon: Icons.place_rounded,
-            title: ArabicStrings.healthLocation,
-            description: ArabicStrings.detectLocation,
-            granted: _health.location,
-            onRequest: () => _requestPermission('location'),
-          ),
         ],
         const SizedBox(height: 12),
         OutlinedButton.icon(
