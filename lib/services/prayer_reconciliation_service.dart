@@ -33,6 +33,13 @@ class PrayerReconciliationService {
     if (!settings.onboarded) return 0;
 
     final db = await _database.database;
+    // Remove any bogus `missed` rows whose window has not actually ended yet.
+    await db.delete(
+      'daily_prayers',
+      where: 'status = ? AND window_end_at > ?',
+      whereArgs: [PrayerStatus.missed.dbKey, instant.toIso8601String()],
+    );
+
     var start = DateKeys.normalizeDay(
       DateTime.tryParse(settings.trackingStartDate) ?? instant,
     );
@@ -61,7 +68,7 @@ class PrayerReconciliationService {
       final times = timeService.timesFor(cursor);
       for (final prayer in PrayerType.values) {
         final window = timeService.getWindow(dateKey, prayer);
-        if (!instant.isBefore(window.missedCutoffAt)) continue;
+        if (instant.isBefore(window.missedCutoffAt)) continue;
         final marker = '$dateKey|${prayer.dbKey}';
         if (existing.contains(marker)) continue;
         missed.add(
