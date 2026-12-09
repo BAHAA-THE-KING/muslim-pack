@@ -12,7 +12,7 @@ class NotificationService {
 
   static final NotificationService instance = NotificationService._();
 
-  static const String channelId = 'prayer_reminders_v1';
+  static const String channelId = 'prayer_reminders_v2';
   static const String channelName = 'تنبيهات الصلاة';
   static const String channelDescription =
       'تذكيرات الصلاة المتكررة والتنبيهات التفاعلية.';
@@ -42,6 +42,8 @@ class NotificationService {
         description: channelDescription,
         importance: Importance.max,
         playSound: true,
+        enableVibration: true,
+        audioAttributesUsage: AudioAttributesUsage.alarm,
       ),
     );
     _initialized = true;
@@ -76,6 +78,7 @@ class NotificationService {
     required String payload,
     required Duration timeout,
     bool includeMarkDoneAction = true,
+    bool useAlarmClock = true,
   }) async {
     if (!_initialized) await init();
     await _plugin.zonedSchedule(
@@ -87,8 +90,12 @@ class NotificationService {
           channelName,
           channelDescription: channelDescription,
           importance: Importance.max,
-          priority: Priority.high,
-          category: AndroidNotificationCategory.reminder,
+          priority: Priority.max,
+          category: AndroidNotificationCategory.alarm,
+          visibility: NotificationVisibility.public,
+          playSound: true,
+          enableVibration: true,
+          audioAttributesUsage: AudioAttributesUsage.alarm,
           timeoutAfter: timeout.inMilliseconds,
           actions: includeMarkDoneAction
               ? const <AndroidNotificationAction>[
@@ -102,7 +109,9 @@ class NotificationService {
               : null,
         ),
       ),
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      androidScheduleMode: useAlarmClock
+          ? AndroidScheduleMode.alarmClock
+          : AndroidScheduleMode.exactAllowWhileIdle,
       title: title,
       body: body,
       payload: payload,

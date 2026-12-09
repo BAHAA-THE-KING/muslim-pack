@@ -212,7 +212,7 @@ class ReminderSchedulerService {
           androidSnoozeDuration: Duration(
             minutes: settings.repeatIntervalMinutes,
           ),
-          androidAlarmClock: settings.strictAlarmClockNotifications,
+          androidAlarmClock: true,
         ),
       );
     } catch (_) {
