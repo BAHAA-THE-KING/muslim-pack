@@ -63,10 +63,9 @@ class DatabaseBackupService {
       await source.copy(path);
     }
 
-    final settings = await SettingsRepository().getSettings();
-    await SettingsRepository().saveSettings(
-      settings.copyWith(lastBackupAt: DateTime.now().toIso8601String()),
-    );
+    await SettingsRepository(
+      database: _database,
+    ).setValue('last_backup_at', DateTime.now().toIso8601String());
     return path;
   }
 

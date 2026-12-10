@@ -244,10 +244,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       messenger.showSnackBar(
         const SnackBar(content: Text(ArabicStrings.backupCreated)),
       );
-    } catch (_) {
+    } catch (e, st) {
+      debugPrint('Backup export failed: $e\n$st');
       if (!mounted) return;
       messenger.showSnackBar(
-        const SnackBar(content: Text(ArabicStrings.backupFailed)),
+        SnackBar(content: Text('${ArabicStrings.backupFailed}\n$e')),
       );
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -288,10 +289,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       messenger.showSnackBar(
         const SnackBar(content: Text(ArabicStrings.restoreSuccess)),
       );
-    } catch (_) {
+    } catch (e, st) {
+      debugPrint('Backup restore failed: $e\n$st');
       if (!mounted) return;
       messenger.showSnackBar(
-        const SnackBar(content: Text(ArabicStrings.restoreFailed)),
+        SnackBar(content: Text('${ArabicStrings.restoreFailed}\n$e')),
       );
     } finally {
       if (mounted) setState(() => _busy = false);

@@ -80,8 +80,14 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
   }
 
   Future<void> _persist(AppSettings next, {bool reschedule = true}) async {
-    await ref.read(settingsRepositoryProvider).saveSettings(next);
+    final previous = state;
     state = AsyncData(next);
+    try {
+      await ref.read(settingsRepositoryProvider).saveSettings(next);
+    } catch (e, st) {
+      state = previous;
+      Error.throwWithStackTrace(e, st);
+    }
     if (reschedule) {
       await ref.read(reminderSchedulerProvider).rescheduleAll();
     }
