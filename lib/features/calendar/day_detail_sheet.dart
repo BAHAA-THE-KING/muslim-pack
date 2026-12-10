@@ -100,14 +100,20 @@ class _DayPrayerTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final colors = context.prayerStatusColors;
-    final color = switch (status) {
-      PrayerStatus.doneOnTime => colors.doneOnTime,
-      PrayerStatus.qadaDone => colors.qadaDone,
-      PrayerStatus.missed => colors.missed,
-      PrayerStatus.activePending => colors.activePending,
-      PrayerStatus.upcoming => colors.upcoming,
-    };
+    final color = !tracked
+        ? theme.colorScheme.outlineVariant
+        : switch (status) {
+            PrayerStatus.doneOnTime => colors.doneOnTime,
+            PrayerStatus.qadaDone => colors.qadaDone,
+            PrayerStatus.missed => colors.missed,
+            PrayerStatus.activePending => colors.activePending,
+            PrayerStatus.upcoming => colors.upcoming,
+          };
     final start = window.startAt;
+    final subtitle = tracked
+        ? '${PrayerTimeService.formatTime(start)} • ${status.nameAr}'
+        : PrayerTimeService.formatTime(start);
+    final subtitleColor = tracked ? color : theme.colorScheme.onSurfaceVariant;
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
@@ -130,8 +136,8 @@ class _DayPrayerTile extends ConsumerWidget {
                   ),
                 ),
                 Text(
-                  '${PrayerTimeService.formatTime(start)} • ${status.nameAr}',
-                  style: theme.textTheme.bodySmall?.copyWith(color: color),
+                  subtitle,
+                  style: theme.textTheme.bodySmall?.copyWith(color: subtitleColor),
                 ),
               ],
             ),
