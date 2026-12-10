@@ -118,7 +118,7 @@ class QadaRepository {
       final customCount = rows.isEmpty
           ? 0
           : ((rows.first['count'] as int?) ?? 0);
-      final missed = await _prayerRepository.countMissedByPrayer();
+      final missed = await _prayerRepository.countMissedByPrayer(executor: txn);
 
       if (customCount > 0) {
         await txn.update(

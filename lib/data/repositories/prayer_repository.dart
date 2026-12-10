@@ -180,8 +180,10 @@ class PrayerRepository {
     );
   }
 
-  Future<Map<PrayerType, int>> countMissedByPrayer() async {
-    final db = await _db();
+  Future<Map<PrayerType, int>> countMissedByPrayer({
+    DatabaseExecutor? executor,
+  }) async {
+    final db = executor ?? await _db();
     final rows = await db.rawQuery(
       "SELECT prayer, COUNT(*) AS cnt FROM daily_prayers "
       "WHERE status = 'missed' GROUP BY prayer",
