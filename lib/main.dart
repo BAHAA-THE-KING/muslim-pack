@@ -11,6 +11,7 @@ import 'package:workmanager/workmanager.dart';
 import 'core/constants/arabic_strings.dart';
 import 'core/theme/app_theme.dart';
 import 'data/local/app_database.dart';
+import 'data/repositories/settings_repository.dart';
 import 'domain/models/app_settings.dart';
 import 'features/onboarding/onboarding_screen.dart';
 import 'features/shell/main_shell.dart';
@@ -29,7 +30,11 @@ Future<void> main() async {
   }
   await initializeDateFormatting('ar');
 
+  // Opens the existing DB (or creates it once). Schema upgrades are additive
+  // only — prayer history, Qada, and settings survive normal APK updates.
   await AppDatabase.instance.initMain();
+  // Insert any newly added settings keys without overwriting user values.
+  await SettingsRepository().ensureDefaults();
   await NotificationService.instance.init();
   try {
     await Alarm.init();

@@ -11,6 +11,11 @@ import '../../domain/models/enums.dart';
 /// background isolates (notification actions / Workmanager) open it with
 /// `singleInstance: false` and **must never close it** because sqflite shares
 /// the native connection across isolates.
+///
+/// **App updates never wipe user data.** The file name and Android
+/// `applicationId` stay stable across releases. Schema bumps only run
+/// additive [onUpgrade] migrations (CREATE TABLE IF NOT EXISTS / new indexes).
+/// [deleteDatabaseFile] is for tests only — never call it from production code.
 class AppDatabase {
   AppDatabase._();
 
@@ -84,6 +89,8 @@ class AppDatabase {
       },
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
+      // Never drop or recreate on a lower APK version; keep existing rows.
+      onDowngrade: (db, oldVersion, newVersion) async {},
     );
   }
 
@@ -170,6 +177,7 @@ class AppDatabase {
     ''');
   }
 
+  /// Additive-only migrations. Never DELETE / DROP user tables or rows here.
   Future<void> _onUpgrade(
     Database db,
     int oldVersion,
