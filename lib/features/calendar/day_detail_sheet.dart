@@ -129,8 +129,13 @@ class _SunnahSection extends ConsumerWidget {
           isFriday: isFriday,
         ),
     ];
+    // Witr can appear under Isha when sunnahShowWitrAfterIsha is on; keep it
+    // only in the linked strip so it is not shown twice.
+    final linkedKeys = {for (final type in linked) type.dbKey};
     final daily = SunnahCatalog.dailyNawafil.where(
-      (type) => !settings.sunnahDisabledKeys.contains(type.dbKey),
+      (type) =>
+          !settings.sunnahDisabledKeys.contains(type.dbKey) &&
+          !linkedKeys.contains(type.dbKey),
     );
     final occasional = SunnahCatalog.occasionalNawafil.where(
       (type) => !settings.sunnahDisabledKeys.contains(type.dbKey),

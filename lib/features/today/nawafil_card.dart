@@ -23,8 +23,14 @@ class NawafilCard extends ConsumerWidget {
     final isFriday =
         DateKeys.fromDateKey(state.dateKey).weekday == DateTime.friday;
 
+    // When Witr is attached under Isha, keep it only there (not also here).
+    final hideWitrInDaily = settings.sunnahShowWitrAfterIsha;
     final daily = SunnahCatalog.dailyNawafil
-        .where((type) => !settings.sunnahDisabledKeys.contains(type.dbKey))
+        .where(
+          (type) =>
+              !settings.sunnahDisabledKeys.contains(type.dbKey) &&
+              !(hideWitrInDaily && type == SunnahType.witr),
+        )
         .toList();
     final loggedOccasional = state.sunnahEntries.values
         .where(
