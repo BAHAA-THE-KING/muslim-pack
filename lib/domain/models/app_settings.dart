@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/theme_presets.dart';
 import '../../core/utils/date_keys.dart';
 import 'enums.dart';
+import 'hero_scene_style.dart';
 
 /// Immutable, persisted application settings.
 class AppSettings {
@@ -30,6 +31,15 @@ class AppSettings {
     required this.themeMode,
     required this.hijriOffsetDays,
     required this.lastBackupAt,
+    required this.heroSceneStyle,
+    required this.heroSceneAnimated,
+    required this.sunnahEnabled,
+    required this.sunnahShowNonConfirmed,
+    required this.sunnahShowDailyNawafilCard,
+    required this.sunnahShowWitrAfterIsha,
+    required this.sunnahDisabledKeys,
+    required this.sunnahDefaultRakahs,
+    required this.calendarTierStylesEnabled,
   });
 
   final bool onboarded;
@@ -53,6 +63,15 @@ class AppSettings {
   final String themeMode;
   final int hijriOffsetDays;
   final String lastBackupAt;
+  final HeroSceneStyle heroSceneStyle;
+  final bool heroSceneAnimated;
+  final bool sunnahEnabled;
+  final bool sunnahShowNonConfirmed;
+  final bool sunnahShowDailyNawafilCard;
+  final bool sunnahShowWitrAfterIsha;
+  final Set<String> sunnahDisabledKeys;
+  final Map<String, int> sunnahDefaultRakahs;
+  final bool calendarTierStylesEnabled;
 
   static Map<PrayerType, int> defaultAdjustments() => {
     for (final prayer in PrayerType.values) prayer: 0,
@@ -91,6 +110,15 @@ class AppSettings {
       themeMode: 'system',
       hijriOffsetDays: 0,
       lastBackupAt: '',
+      heroSceneStyle: HeroSceneStyle.retroPixel,
+      heroSceneAnimated: true,
+      sunnahEnabled: true,
+      sunnahShowNonConfirmed: false,
+      sunnahShowDailyNawafilCard: true,
+      sunnahShowWitrAfterIsha: true,
+      sunnahDisabledKeys: const <String>{},
+      sunnahDefaultRakahs: const <String, int>{},
+      calendarTierStylesEnabled: true,
     );
   }
 
@@ -119,6 +147,15 @@ class AppSettings {
     'theme_mode': 'system',
     'hijri_offset_days': '0',
     'last_backup_at': '',
+    'hero_scene_style': 'retro_pixel',
+    'hero_scene_animated': 'true',
+    'sunnah_enabled': 'true',
+    'sunnah_show_non_confirmed': 'false',
+    'sunnah_show_daily_nawafil_card': 'true',
+    'sunnah_show_witr_after_isha': 'true',
+    'sunnah_disabled_keys_json': '[]',
+    'sunnah_default_rakahs_json': '{}',
+    'calendar_tier_styles_enabled': 'true',
   };
 
   Color get seedColor => ThemePresets.hexToColor(themeSeedHex);
@@ -156,6 +193,15 @@ class AppSettings {
     String? themeMode,
     int? hijriOffsetDays,
     String? lastBackupAt,
+    HeroSceneStyle? heroSceneStyle,
+    bool? heroSceneAnimated,
+    bool? sunnahEnabled,
+    bool? sunnahShowNonConfirmed,
+    bool? sunnahShowDailyNawafilCard,
+    bool? sunnahShowWitrAfterIsha,
+    Set<String>? sunnahDisabledKeys,
+    Map<String, int>? sunnahDefaultRakahs,
+    bool? calendarTierStylesEnabled,
   }) {
     return AppSettings(
       onboarded: onboarded ?? this.onboarded,
@@ -183,6 +229,20 @@ class AppSettings {
       themeMode: themeMode ?? this.themeMode,
       hijriOffsetDays: hijriOffsetDays ?? this.hijriOffsetDays,
       lastBackupAt: lastBackupAt ?? this.lastBackupAt,
+      heroSceneStyle: heroSceneStyle ?? this.heroSceneStyle,
+      heroSceneAnimated: heroSceneAnimated ?? this.heroSceneAnimated,
+      sunnahEnabled: sunnahEnabled ?? this.sunnahEnabled,
+      sunnahShowNonConfirmed:
+          sunnahShowNonConfirmed ?? this.sunnahShowNonConfirmed,
+      sunnahShowDailyNawafilCard:
+          sunnahShowDailyNawafilCard ?? this.sunnahShowDailyNawafilCard,
+      sunnahShowWitrAfterIsha:
+          sunnahShowWitrAfterIsha ?? this.sunnahShowWitrAfterIsha,
+      sunnahDisabledKeys: sunnahDisabledKeys ?? this.sunnahDisabledKeys,
+      sunnahDefaultRakahs:
+          sunnahDefaultRakahs ?? this.sunnahDefaultRakahs,
+      calendarTierStylesEnabled:
+          calendarTierStylesEnabled ?? this.calendarTierStylesEnabled,
     );
   }
 
@@ -216,6 +276,16 @@ class AppSettings {
       'theme_mode': themeMode,
       'hijri_offset_days': hijriOffsetDays.toString(),
       'last_backup_at': lastBackupAt,
+      'hero_scene_style': heroSceneStyle.dbKey,
+      'hero_scene_animated': heroSceneAnimated.toString(),
+      'sunnah_enabled': sunnahEnabled.toString(),
+      'sunnah_show_non_confirmed': sunnahShowNonConfirmed.toString(),
+      'sunnah_show_daily_nawafil_card':
+          sunnahShowDailyNawafilCard.toString(),
+      'sunnah_show_witr_after_isha': sunnahShowWitrAfterIsha.toString(),
+      'sunnah_disabled_keys_json': jsonEncode(sunnahDisabledKeys.toList()),
+      'sunnah_default_rakahs_json': jsonEncode(sunnahDefaultRakahs),
+      'calendar_tier_styles_enabled': calendarTierStylesEnabled.toString(),
     };
   }
 
@@ -260,6 +330,35 @@ class AppSettings {
 
     final themeSeed = merged['theme_seed_hex'] ?? defaults.themeSeedHex;
     final presetId = merged['theme_preset_id'] ?? defaults.themePresetId;
+
+    final disabledSunnahKeys = <String>{};
+    try {
+      final decoded = jsonDecode(merged['sunnah_disabled_keys_json'] ?? '[]');
+      if (decoded is List) {
+        for (final value in decoded) {
+          final key = value?.toString() ?? '';
+          if (key.isNotEmpty) disabledSunnahKeys.add(key);
+        }
+      }
+    } catch (_) {
+      // Keep the default empty set on malformed JSON.
+    }
+
+    final sunnahRakahs = <String, int>{};
+    try {
+      final decoded = jsonDecode(merged['sunnah_default_rakahs_json'] ?? '{}');
+      if (decoded is Map) {
+        for (final entry in decoded.entries) {
+          final key = entry.key.toString();
+          final value = int.tryParse(entry.value.toString());
+          if (key.isNotEmpty && value != null) {
+            sunnahRakahs[key] = value;
+          }
+        }
+      }
+    } catch (_) {
+      // Keep the default empty map on malformed JSON.
+    }
 
     return AppSettings(
       onboarded: _bool(merged['onboarded'], defaults.onboarded),
@@ -312,6 +411,33 @@ class AppSettings {
         defaults.hijriOffsetDays,
       ).clamp(-2, 2),
       lastBackupAt: merged['last_backup_at'] ?? '',
+      heroSceneStyle: HeroSceneStyle.fromDbKey(merged['hero_scene_style']),
+      heroSceneAnimated: _bool(
+        merged['hero_scene_animated'],
+        defaults.heroSceneAnimated,
+      ),
+      sunnahEnabled: _bool(
+        merged['sunnah_enabled'],
+        defaults.sunnahEnabled,
+      ),
+      sunnahShowNonConfirmed: _bool(
+        merged['sunnah_show_non_confirmed'],
+        defaults.sunnahShowNonConfirmed,
+      ),
+      sunnahShowDailyNawafilCard: _bool(
+        merged['sunnah_show_daily_nawafil_card'],
+        defaults.sunnahShowDailyNawafilCard,
+      ),
+      sunnahShowWitrAfterIsha: _bool(
+        merged['sunnah_show_witr_after_isha'],
+        defaults.sunnahShowWitrAfterIsha,
+      ),
+      sunnahDisabledKeys: disabledSunnahKeys,
+      sunnahDefaultRakahs: sunnahRakahs,
+      calendarTierStylesEnabled: _bool(
+        merged['calendar_tier_styles_enabled'],
+        defaults.calendarTierStylesEnabled,
+      ),
     );
   }
 

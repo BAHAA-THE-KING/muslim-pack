@@ -185,6 +185,14 @@ class DatabaseBackupService {
         limit: 1,
       );
 
+      var totalSunnahs = 0;
+      if (names.contains('daily_sunnahs')) {
+        final sunnahRows = await staging.rawQuery(
+          'SELECT COUNT(*) AS cnt FROM daily_sunnahs',
+        );
+        totalSunnahs = (sunnahRows.first['cnt'] as int?) ?? 0;
+      }
+
       final daysTracked = (days.first['cnt'] as int?) ?? 0;
       final totalDone = (done.first['cnt'] as int?) ?? 0;
       final totalMissed = (missed.first['cnt'] as int?) ?? 0;
@@ -198,6 +206,7 @@ class DatabaseBackupService {
         daysTracked: daysTracked,
         totalDonePrayers: totalDone,
         totalRemainingDebt: totalMissed + totalCustom,
+        totalSunnahsCompleted: totalSunnahs,
         createdAt: createdAt,
         stagingPath: stagingPath ?? path,
         sourceLabel: sourceLabel,
@@ -250,12 +259,22 @@ class DatabaseBackupService {
       final customRows = await staging.query('custom_debts');
       final logRows = await staging.query('qada_logs');
       final settingsRows = await staging.query('app_settings');
+      final stagingTables = await staging.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'table'",
+      );
+      final stagingNames = {
+        for (final row in stagingTables) row['name']?.toString() ?? '',
+      };
+      final sunnahRows = stagingNames.contains('daily_sunnahs')
+          ? await staging.query('daily_sunnahs')
+          : const <Map<String, Object?>>[];
 
       await liveDb.transaction((txn) async {
         await txn.delete('daily_prayers');
         await txn.delete('custom_debts');
         await txn.delete('qada_logs');
         await txn.delete('app_settings');
+        await txn.delete('daily_sunnahs');
 
         for (final row in dailyRows) {
           await txn.insert('daily_prayers', row);
@@ -268,6 +287,9 @@ class DatabaseBackupService {
         }
         for (final row in settingsRows) {
           await txn.insert('app_settings', row);
+        }
+        for (final row in sunnahRows) {
+          await txn.insert('daily_sunnahs', row);
         }
       });
     } finally {

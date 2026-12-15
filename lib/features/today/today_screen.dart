@@ -6,41 +6,25 @@ import 'package:intl/intl.dart' hide TextDirection;
 
 import '../../core/constants/arabic_strings.dart';
 import '../../core/theme/prayer_status_colors.dart';
+import '../../core/utils/date_keys.dart';
 import '../../core/utils/hijri_converter.dart';
 import '../../domain/models/daily_prayer_entry.dart';
+import '../../domain/models/day_timespan.dart';
 import '../../domain/models/enums.dart';
 import '../../domain/models/qada_models.dart';
+import '../../domain/models/sunnah_models.dart';
 import '../../providers/app_providers.dart';
 import '../../services/prayer_time_service.dart';
+import 'hero_scene/hero_scene_background.dart';
+import 'hero_scene/hero_scene_palettes.dart';
+import 'nawafil_card.dart';
+import 'sunnah_widgets.dart';
 
-class TodayScreen extends ConsumerStatefulWidget {
+class TodayScreen extends ConsumerWidget {
   const TodayScreen({super.key});
 
   @override
-  ConsumerState<TodayScreen> createState() => _TodayScreenState();
-}
-
-class _TodayScreenState extends ConsumerState<TodayScreen> {
-  Timer? _ticker;
-  DateTime _now = DateTime.now();
-
-  @override
-  void initState() {
-    super.initState();
-    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
-      setState(() => _now = DateTime.now());
-    });
-  }
-
-  @override
-  void dispose() {
-    _ticker?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final todayAsync = ref.watch(todayProvider);
     return todayAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -48,20 +32,20 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
         message: error.toString(),
         onRetry: () => ref.invalidate(todayProvider),
       ),
-      data: (state) => _TodayBody(state: state, now: _now),
+      data: (state) => _TodayBody(state: state),
     );
   }
 }
 
 class _TodayBody extends ConsumerWidget {
-  const _TodayBody({required this.state, required this.now});
+  const _TodayBody({required this.state});
 
   final TodayState state;
-  final DateTime now;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final now = DateTime.now();
     final hijri = HijriDate.fromGregorian(
       now,
       offsetDays: state.settings.hijriOffsetDays,
@@ -86,7 +70,7 @@ class _TodayBody extends ConsumerWidget {
             _CrossMidnightBanner(state: state),
             const SizedBox(height: 12),
           ],
-          _HeroCard(state: state, now: now),
+          _HeroCard(state: state),
           const SizedBox(height: 18),
           Text(
             ArabicStrings.todayTitle,
@@ -96,6 +80,7 @@ class _TodayBody extends ConsumerWidget {
           ),
           const SizedBox(height: 10),
           _PrayerTimeline(state: state),
+          NawafilCard(state: state),
           if (state.debt.hasDebt) ...[
             const SizedBox(height: 20),
             _QuickQadaCard(debt: state.debt),
@@ -241,131 +226,209 @@ class _CrossMidnightBanner extends ConsumerWidget {
 }
 
 class _HeroCard extends ConsumerWidget {
-  const _HeroCard({required this.state, required this.now});
+  const _HeroCard({required this.state});
 
   final TodayState state;
-  final DateTime now;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final active = state.active;
-    final isCrossMidnight = state.hasCrossMidnightIsha;
-
-    if (isCrossMidnight && !state.crossMidnightIshaPending) {
-      // Fall through to the next upcoming prayer once tonight's Isha is done.
-    }
+    final isActive = state.activePrayerIsPending;
+    final completedPrayer = state.recentlyCompletedActivePrayer;
 
     final PrayerType prayer;
     final ComputedPrayerWindow window;
-    final bool isActive;
-    if (active != null && !(isCrossMidnight && !state.crossMidnightIshaPending)) {
+    final DateTime target;
+    final String title;
+    String? activeDateKey;
+
+    if (isActive) {
+      final active = state.active!;
       prayer = active.prayer;
       window = active.window;
-      isActive = true;
+      activeDateKey = active.dateKey;
+      target = state.now.isBefore(window.nagCutoffAt)
+          ? window.nagCutoffAt
+          : window.missedCutoffAt;
+      title = ArabicStrings.activePrayer;
     } else {
       prayer = state.nextWindow.prayer;
       window = state.nextWindow;
-      isActive = false;
+      target = window.startAt;
+      title = ArabicStrings.nextPrayer;
     }
 
-    final target = isActive
-        ? (now.isBefore(window.nagCutoffAt)
-              ? window.nagCutoffAt
-              : window.missedCutoffAt)
-        : window.startAt;
-    final remaining = target.difference(now);
-    final countdown = _formatCountdown(remaining);
+    final snapshot = DayTimespanResolver.resolve(
+      now: state.now,
+      today: state.times,
+      yesterday: state.yesterdayTimes,
+    );
+    final palette = HeroScenePalettes.of(
+      snapshot.timespan,
+      theme.brightness,
+    );
+    final foreground = palette.foregroundColor;
 
-    final title = isActive
-        ? ArabicStrings.activePrayer
-        : ArabicStrings.nextPrayer;
-
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(26),
-        gradient: LinearGradient(
-          begin: AlignmentDirectional.topStart,
-          end: AlignmentDirectional.bottomEnd,
-          colors: [
-            theme.colorScheme.primaryContainer,
-            theme.colorScheme.secondaryContainer,
+    return HeroSceneBackground(
+      timespan: snapshot.timespan,
+      progress: snapshot.progress,
+      style: state.settings.heroSceneStyle,
+      animated: state.settings.heroSceneAnimated,
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: foreground.withValues(alpha: 0.9),
+                    ),
+                  ),
+                ),
+                if (completedPrayer != null)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: foreground.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: foreground.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.check_circle_rounded,
+                          size: 15,
+                          color: foreground,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          ArabicStrings.activePrayerCompleted.replaceFirst(
+                            '%s',
+                            completedPrayer.nameAr,
+                          ),
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: foreground,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Icon(
+                    isActive
+                        ? Icons.notifications_active_rounded
+                        : Icons.schedule_rounded,
+                    color: foreground,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                prayer.nameAr,
+                style: theme.textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.w900,
+                  color: foreground,
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                PrayerTimeService.formatTime(window.startAt),
+                style: theme.textTheme.titleLarge?.copyWith(
+                  color: foreground,
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              isActive
+                  ? ArabicStrings.timeLeft
+                  : ArabicStrings.nextReminderAt,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: foreground.withValues(alpha: 0.82),
+              ),
+            ),
+            const SizedBox(height: 4),
+            _CountdownText(target: target, color: foreground),
+            if (isActive) ...[
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: () => _markDone(
+                    context,
+                    ref,
+                    prayer,
+                    activeDateKey!,
+                  ),
+                  icon: const Icon(Icons.check_circle_rounded),
+                  label: Text(
+                    '${ArabicStrings.markPrayerDone} (${prayer.nameAr})',
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Text(
-                title,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: theme.colorScheme.onPrimaryContainer,
-                ),
-              ),
-              const Spacer(),
-              Icon(
-                isActive ? Icons.notifications_active_rounded : Icons.schedule_rounded,
-                color: theme.colorScheme.onPrimaryContainer,
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Text(
-              prayer.nameAr,
-              style: theme.textTheme.headlineMedium?.copyWith(
-                fontWeight: FontWeight.w900,
-                color: theme.colorScheme.onPrimaryContainer,
-              ),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Text(
-              PrayerTimeService.formatTime(window.startAt),
-              style: theme.textTheme.titleLarge?.copyWith(
-                color: theme.colorScheme.onPrimaryContainer,
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            isActive ? ArabicStrings.timeLeft : ArabicStrings.nextReminderAt,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onPrimaryContainer.withValues(alpha: 0.8),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            countdown,
-            textDirection: TextDirection.ltr,
-            style: theme.textTheme.displaySmall?.copyWith(
-              fontWeight: FontWeight.w900,
-              color: theme.colorScheme.onPrimaryContainer,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-          if (isActive) ...[
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: () => _markDone(
-                  context,
-                  ref,
-                  prayer,
-                  active!.dateKey,
-                ),
-                icon: const Icon(Icons.check_circle_rounded),
-                label: Text('${ArabicStrings.markPrayerDone} (${prayer.nameAr})'),
-              ),
-            ),
-          ],
-        ],
+    );
+  }
+}
+
+/// Isolated 1-second ticker so the hero illustration never rebuilds per second.
+class _CountdownText extends StatefulWidget {
+  const _CountdownText({required this.target, required this.color});
+
+  final DateTime target;
+  final Color color;
+
+  @override
+  State<_CountdownText> createState() => _CountdownTextState();
+}
+
+class _CountdownTextState extends State<_CountdownText> {
+  Timer? _ticker;
+  DateTime _now = DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      setState(() => _now = DateTime.now());
+    });
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final remaining = widget.target.difference(_now);
+    return Text(
+      _formatCountdown(remaining),
+      textDirection: TextDirection.ltr,
+      style: Theme.of(context).textTheme.displaySmall?.copyWith(
+        fontWeight: FontWeight.w900,
+        color: widget.color,
+        fontFeatures: const [FontFeature.tabularFigures()],
       ),
     );
   }
@@ -380,18 +443,7 @@ class _PrayerTimeline extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final rows = <Widget>[];
     for (final prayer in PrayerType.values) {
-      rows.add(
-        _PrayerRow(
-          prayer: prayer,
-          window: state.windows[prayer]!,
-          status: state.statusFor(prayer),
-          alertMode:
-              state.settings.prayerAlertModes[prayer] ??
-              PrayerAlertMode.notification,
-          dateKey: state.dateKey,
-          now: state.now,
-        ),
-      );
+      rows.add(_PrayerRow(state: state, prayer: prayer));
       if (prayer == PrayerType.fajr) {
         rows.add(
           _SunriseRow(
@@ -405,76 +457,143 @@ class _PrayerTimeline extends ConsumerWidget {
 }
 
 class _PrayerRow extends ConsumerWidget {
-  const _PrayerRow({
-    required this.prayer,
-    required this.window,
-    required this.status,
-    required this.alertMode,
-    required this.dateKey,
-    required this.now,
-  });
+  const _PrayerRow({required this.state, required this.prayer});
 
+  final TodayState state;
   final PrayerType prayer;
-  final ComputedPrayerWindow window;
-  final PrayerStatus status;
-  final PrayerAlertMode alertMode;
-  final String dateKey;
-  final DateTime now;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final colors = context.prayerStatusColors;
+    final window = state.windows[prayer]!;
+    final status = state.statusFor(prayer);
+    final alertMode =
+        state.settings.prayerAlertModes[prayer] ??
+        PrayerAlertMode.notification;
+    final dateKey = state.dateKey;
+    final now = state.now;
     final color = _statusColor(status, colors);
+
+    final isFriday =
+        DateKeys.fromDateKey(dateKey).weekday == DateTime.friday;
+    final settings = state.settings;
+    final linked = settings.sunnahEnabled
+        ? SunnahCatalog.linkedForPrayer(
+            prayer,
+            settings,
+            isFriday: isFriday,
+          )
+        : const <SunnahType>[];
+    final showStrip =
+        settings.sunnahEnabled && status.isCompleted && linked.isNotEmpty;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        child: Row(
+        child: Column(
           children: [
-            Container(
-              width: 10,
-              height: 10,
-              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+            Row(
+              children: [
+                Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        prayer.nameAr,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
+                      Row(
+                        children: [
+                          Text(
+                            prayer.nameAr,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            PrayerTimeService.formatTime(window.startAt),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 8),
                       Text(
-                        PrayerTimeService.formatTime(window.startAt),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+                        status.nameAr,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: color,
                         ),
                       ),
                     ],
                   ),
-                  Text(
-                    status.nameAr,
-                    style: theme.textTheme.labelSmall?.copyWith(color: color),
-                  ),
-                ],
-              ),
+                ),
+                _AlertModeButton(prayer: prayer, mode: alertMode),
+                const SizedBox(width: 6),
+                _TrailingStatus(
+                  prayer: prayer,
+                  status: status,
+                  dateKey: dateKey,
+                  window: window,
+                  now: now,
+                ),
+              ],
             ),
-            _AlertModeButton(prayer: prayer, mode: alertMode),
-            const SizedBox(width: 6),
-            _TrailingStatus(
-              prayer: prayer,
-              status: status,
-              dateKey: dateKey,
-              window: window,
-              now: now,
+            AnimatedSize(
+              duration: const Duration(milliseconds: 240),
+              curve: Curves.easeOutCubic,
+              alignment: AlignmentDirectional.topStart,
+              child: showStrip
+                  ? Padding(
+                      padding: const EdgeInsetsDirectional.only(
+                        start: 20,
+                        end: 2,
+                        top: 6,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Divider(
+                            height: 1,
+                            thickness: 1,
+                            color: theme.colorScheme.outlineVariant
+                                .withValues(alpha: 0.35),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            ArabicStrings.sunnahLinkedLabel,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: [
+                              for (final type in linked)
+                                SunnahChip(
+                                  sunnah: type,
+                                  entry: state.sunnahFor(type),
+                                  isFriday: isFriday,
+                                  defaultRakahs: settings
+                                          .sunnahDefaultRakahs[type.dbKey] ??
+                                      type.defaultRakahs,
+                                  dateKey: dateKey,
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    )
+                  : const SizedBox(width: double.infinity),
             ),
           ],
         ),

@@ -3,10 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants/arabic_strings.dart';
 import '../../core/theme/prayer_status_colors.dart';
+import '../../core/utils/date_keys.dart';
+import '../../domain/models/app_settings.dart';
 import '../../domain/models/daily_prayer_entry.dart';
 import '../../domain/models/enums.dart';
+import '../../domain/models/sunnah_models.dart';
 import '../../providers/app_providers.dart';
 import '../../services/prayer_time_service.dart';
+import '../today/sunnah_widgets.dart';
 
 Future<void> showDayDetailSheet(BuildContext context, String dateKey) {
   return showModalBottomSheet<void>(
@@ -37,11 +41,21 @@ class DayDetailSheet extends ConsumerWidget {
       ),
       data: (state) {
         final now = state.now;
+        final isFriday =
+            DateKeys.fromDateKey(dateKey).weekday == DateTime.friday;
+        final settings = state.settings;
+        final sunnahSection = settings.sunnahEnabled
+            ? _SunnahSection(
+                dateKey: dateKey,
+                isFriday: isFriday,
+                state: state,
+                settings: settings,
+              )
+            : null;
         return SafeArea(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             child: Column(
-              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
@@ -63,6 +77,15 @@ class DayDetailSheet extends ConsumerWidget {
                     now: now,
                     tracked: state.isTracked(dateKey),
                   ),
+                if (sunnahSection != null) ...[
+                  const SizedBox(height: 12),
+                  Divider(
+                    color: theme.colorScheme.outlineVariant.withValues(
+                      alpha: 0.6,
+                    ),
+                  ),
+                  sunnahSection,
+                ],
                 const SizedBox(height: 8),
                 Text(
                   ArabicStrings.tapDayToInspect,
@@ -75,6 +98,109 @@ class DayDetailSheet extends ConsumerWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// Sunnah section for one calendar day. Toggling uses the calendar notifier so
+/// the transaction and the sheet stay in sync.
+class _SunnahSection extends ConsumerWidget {
+  const _SunnahSection({
+    required this.dateKey,
+    required this.isFriday,
+    required this.state,
+    required this.settings,
+  });
+
+  final String dateKey;
+  final bool isFriday;
+  final CalendarState state;
+  final AppSettings settings;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final entries = state.sunnahsFor(dateKey);
+    final linked = <SunnahType>[
+      for (final prayer in PrayerType.values)
+        ...SunnahCatalog.linkedForPrayer(
+          prayer,
+          settings,
+          isFriday: isFriday,
+        ),
+    ];
+    final daily = SunnahCatalog.dailyNawafil.where(
+      (type) => !settings.sunnahDisabledKeys.contains(type.dbKey),
+    );
+    final occasional = SunnahCatalog.occasionalNawafil.where(
+      (type) => !settings.sunnahDisabledKeys.contains(type.dbKey),
+    );
+
+    Widget chipFor(SunnahType type) {
+      return SunnahChip(
+        sunnah: type,
+        entry: entries[type],
+        isFriday: isFriday,
+        defaultRakahs:
+            settings.sunnahDefaultRakahs[type.dbKey] ?? type.defaultRakahs,
+        dateKey: dateKey,
+        onToggle: () =>
+            ref.read(calendarProvider.notifier).toggleSunnah(dateKey, type),
+        onSetRakahs: (rakahs) => ref
+            .read(calendarProvider.notifier)
+            .setSunnahRakahs(dateKey, type, rakahs),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(
+              Icons.auto_awesome_rounded,
+              size: 18,
+              color: theme.colorScheme.primary,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              ArabicStrings.sunnahAndRawatib,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
+        if (linked.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [for (final type in linked) chipFor(type)],
+          ),
+        ],
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          children: [for (final type in daily) chipFor(type)],
+        ),
+        if (occasional.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(
+            ArabicStrings.sunnahOccasionalLabel,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [for (final type in occasional) chipFor(type)],
+          ),
+        ],
+      ],
     );
   }
 }

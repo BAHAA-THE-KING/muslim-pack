@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/constants/arabic_strings.dart';
+import '../../core/theme/calendar_tier_styles.dart';
 import '../../core/theme/prayer_status_colors.dart';
 import '../../core/utils/date_keys.dart';
 import '../../core/utils/hijri_converter.dart';
+import '../../domain/models/calendar_day_tier.dart';
 import '../../domain/models/enums.dart';
 import '../../providers/app_providers.dart';
 import 'day_detail_sheet.dart';
@@ -51,11 +53,48 @@ class CalendarScreen extends ConsumerWidget {
   }
 }
 
-class _CalendarBody extends ConsumerWidget {
+class _CalendarBody extends ConsumerStatefulWidget {
   const _CalendarBody({required this.state, required this.weekdays});
 
   final CalendarState state;
   final List<String> weekdays;
+
+  @override
+  ConsumerState<_CalendarBody> createState() => _CalendarBodyState();
+}
+
+class _CalendarBodyState extends ConsumerState<_CalendarBody>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _shimmer;
+  bool _animating = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _shimmer = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 4500),
+    );
+  }
+
+  @override
+  void dispose() {
+    _shimmer.dispose();
+    super.dispose();
+  }
+
+  void _syncShimmer(bool shouldAnimate) {
+    if (shouldAnimate == _animating) return;
+    _animating = shouldAnimate;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_animating) {
+        _shimmer.repeat();
+      } else {
+        _shimmer.stop();
+      }
+    });
+  }
 
   /// Empty cells before day 1 when the week starts on Saturday.
   /// Dart's `%` keeps a negative sign, so add `+ 7` before normalizing.
@@ -63,10 +102,10 @@ class _CalendarBody extends ConsumerWidget {
     return (firstOfMonth.weekday - DateTime.saturday + 7) % 7;
   }
 
-  Future<void> _pickMonth(BuildContext context, WidgetRef ref) async {
+  Future<void> _pickMonth(BuildContext context) async {
     final picked = await showDatePicker(
       context: context,
-      initialDate: state.month,
+      initialDate: widget.state.month,
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
       helpText: ArabicStrings.pickMonth,
@@ -78,8 +117,27 @@ class _CalendarBody extends ConsumerWidget {
     await ref.read(calendarProvider.notifier).goToMonth(picked);
   }
 
+  Map<String, CalendarDayTier> _resolveTiers(CalendarState state) {
+    final result = <String, CalendarDayTier>{};
+    final first = DateKeys.firstDayOfMonth(state.month);
+    final days = DateKeys.daysInMonth(first.year, first.month);
+    for (var day = 1; day <= days; day++) {
+      final date = DateTime(first.year, first.month, day);
+      final key = DateKeys.toDateKey(date);
+      result[key] = CalendarDayTierResolver.resolve(
+        tracked: state.isTracked(key),
+        statuses: state.statusesFor(key),
+        completedSunnahs: state.sunnahsFor(key).keys.toSet(),
+        settings: state.settings,
+        date: date,
+      );
+    }
+    return result;
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    final state = widget.state;
     final theme = Theme.of(context);
     final monthTitle = DateFormat('MMMM y', 'ar').format(state.month);
     final first = DateKeys.firstDayOfMonth(state.month);
@@ -98,6 +156,12 @@ class _CalendarBody extends ConsumerWidget {
 
     final leading = _leadingBlanks(first);
     final days = DateKeys.daysInMonth(first.year, first.month);
+    final tiers = _resolveTiers(state);
+    final hasMythic = tiers.values.contains(CalendarDayTier.mythic);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final shouldAnimate = hasMythic && !reduceMotion;
+    _syncShimmer(shouldAnimate);
+    final shimmer = shouldAnimate ? _shimmer : null;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
@@ -115,7 +179,7 @@ class _CalendarBody extends ConsumerWidget {
             Expanded(
               child: InkWell(
                 borderRadius: BorderRadius.circular(12),
-                onTap: () => _pickMonth(context, ref),
+                onTap: () => _pickMonth(context),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     vertical: 6,
@@ -183,7 +247,7 @@ class _CalendarBody extends ConsumerWidget {
         const SizedBox(height: 16),
         Row(
           children: [
-            for (final day in weekdays)
+            for (final day in widget.weekdays)
               Expanded(
                 child: Center(
                   child: Text(
@@ -213,18 +277,20 @@ class _CalendarBody extends ConsumerWidget {
             final dayNumber = index - leading + 1;
             final date = DateTime(first.year, first.month, dayNumber);
             final dateKey = DateKeys.toDateKey(date);
+            final tier = tiers[dateKey] ?? CalendarDayTier.none;
             return _DayCell(
               dateKey: dateKey,
               dayNumber: dayNumber,
               isToday: DateKeys.isSameDay(date, state.now),
               tracked: state.isTracked(dateKey),
               statuses: state.statusesFor(dateKey),
-              fullyComplete: state.isTracked(dateKey) && state.isFullyComplete(dateKey),
+              tier: tier,
+              shimmer: tier == CalendarDayTier.mythic ? shimmer : null,
             );
           },
         ),
         const SizedBox(height: 16),
-        _Legend(),
+        _Legend(tiersEnabled: state.settings.calendarTierStylesEnabled),
         const SizedBox(height: 6),
         Text(
           ArabicStrings.tapDayToInspect,
@@ -272,7 +338,8 @@ class _DayCell extends StatelessWidget {
     required this.isToday,
     required this.tracked,
     required this.statuses,
-    required this.fullyComplete,
+    required this.tier,
+    required this.shimmer,
   });
 
   final String dateKey;
@@ -280,65 +347,118 @@ class _DayCell extends StatelessWidget {
   final bool isToday;
   final bool tracked;
   final Map<PrayerType, PrayerStatus> statuses;
-  final bool fullyComplete;
+  final CalendarDayTier tier;
+  final Animation<double>? shimmer;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = context.prayerStatusColors;
+    final palette = context.calendarTierPalette;
+    final style = palette.styleFor(tier);
+    final hasTier = tier != CalendarDayTier.none;
+
+    final borderColor = hasTier
+        ? (style.borderColor ??
+              style.borderGradient?.first ??
+              theme.colorScheme.primary)
+        : isToday
+        ? theme.colorScheme.primary
+        : theme.colorScheme.outlineVariant.withValues(alpha: 0.6);
+    final borderWidth = hasTier
+        ? style.borderWidth
+        : isToday
+        ? 1.6
+        : 1.0;
+
+    final dayNumberWidget = _DayNumber(
+      dayNumber: dayNumber,
+      isToday: isToday,
+      tracked: tracked,
+    );
+
+    final content = Stack(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+          child: Column(
+            children: [
+              dayNumberWidget,
+              const Spacer(),
+              Row(
+                children: [
+                  for (final prayer in PrayerType.values)
+                    Expanded(
+                      child: Container(
+                        height: 5,
+                        margin: const EdgeInsets.symmetric(horizontal: 0.5),
+                        decoration: BoxDecoration(
+                          color: tracked
+                              ? _statusColor(statuses[prayer], colors)
+                              : colors.upcoming.withValues(alpha: 0.35),
+                          borderRadius: BorderRadius.circular(3),
+                          border: statuses[prayer] == PrayerStatus.qadaDone
+                              ? Border.all(
+                                  color: colors.qadaDoneBorder,
+                                  width: 0.8,
+                                )
+                              : null,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        if (style.accentIcon != null)
+          PositionedDirectional(
+            top: 2,
+            end: 3,
+            child: Icon(
+              style.accentIcon,
+              size: tier == CalendarDayTier.rare ? 6 : 9,
+              color: style.accentColor,
+            ),
+          ),
+      ],
+    );
+
+    final decorated = Container(
+      decoration: BoxDecoration(
+        color: style.fillGradient == null
+            ? (style.fillColor ?? theme.colorScheme.surfaceContainerLow)
+            : null,
+        gradient: style.fillGradient == null
+            ? null
+            : LinearGradient(
+                begin: AlignmentDirectional.topStart,
+                end: AlignmentDirectional.bottomEnd,
+                colors: style.fillGradient!,
+              ),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: borderColor, width: borderWidth),
+        boxShadow: style.glowColor == null
+            ? null
+            : [
+                BoxShadow(
+                  color: style.glowColor!,
+                  blurRadius: style.glowBlur,
+                  spreadRadius: 0.5,
+                ),
+              ],
+      ),
+      child: content,
+    );
+
+    final framed = tier == CalendarDayTier.mythic
+        ? MythicFrame(style: style, shimmer: shimmer, radius: 12, child: decorated)
+        : decorated;
 
     return InkWell(
       borderRadius: BorderRadius.circular(12),
       onTap: () => showDayDetailSheet(context, dateKey),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
-        decoration: BoxDecoration(
-          color: fullyComplete
-              ? colors.doneOnTime.withValues(alpha: 0.12)
-              : theme.colorScheme.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isToday
-                ? theme.colorScheme.primary
-                : theme.colorScheme.outlineVariant.withValues(alpha: 0.6),
-            width: isToday ? 1.6 : 1,
-          ),
-        ),
-        child: Column(
-          children: [
-            Text(
-              '$dayNumber',
-              style: theme.textTheme.labelMedium?.copyWith(
-                fontWeight: isToday ? FontWeight.w900 : FontWeight.w600,
-                color: tracked
-                    ? theme.colorScheme.onSurface
-                    : theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
-              ),
-            ),
-            const Spacer(),
-            Row(
-              children: [
-                for (final prayer in PrayerType.values)
-                  Expanded(
-                    child: Container(
-                      height: 5,
-                      margin: const EdgeInsets.symmetric(horizontal: 0.5),
-                      decoration: BoxDecoration(
-                        color: tracked
-                            ? _statusColor(statuses[prayer], colors)
-                            : colors.upcoming.withValues(alpha: 0.35),
-                        borderRadius: BorderRadius.circular(3),
-                        border: statuses[prayer] == PrayerStatus.qadaDone
-                            ? Border.all(color: colors.qadaDoneBorder, width: 0.8)
-                            : null,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
+      child: framed,
     );
   }
 
@@ -359,21 +479,69 @@ class _DayCell extends StatelessWidget {
   }
 }
 
+class _DayNumber extends StatelessWidget {
+  const _DayNumber({
+    required this.dayNumber,
+    required this.isToday,
+    required this.tracked,
+  });
+
+  final int dayNumber;
+  final bool isToday;
+  final bool tracked;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final text = Text(
+      '$dayNumber',
+      style: theme.textTheme.labelMedium?.copyWith(
+        fontWeight: isToday ? FontWeight.w900 : FontWeight.w600,
+        color: isToday
+            ? theme.colorScheme.onPrimary
+            : tracked
+            ? theme.colorScheme.onSurface
+            : theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+      ),
+    );
+    if (!isToday) return text;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.primary,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: text,
+    );
+  }
+}
+
 class _Legend extends StatelessWidget {
+  const _Legend({required this.tiersEnabled});
+
+  final bool tiersEnabled;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.prayerStatusColors;
-    final items = <(String, Color)>[
+    final palette = context.calendarTierPalette;
+    final statusItems = <(String, Color)>[
       (ArabicStrings.statusDoneOnTime, colors.doneOnTime),
       (ArabicStrings.statusQadaDone, colors.qadaDone),
       (ArabicStrings.statusMissed, colors.missed),
       (ArabicStrings.statusActivePending, colors.activePending),
     ];
+    final tierItems = <(String, CalendarDayTier)>[
+      (ArabicStrings.calendarTierLegendRare, CalendarDayTier.rare),
+      (ArabicStrings.calendarTierLegendEpic, CalendarDayTier.epic),
+      (ArabicStrings.calendarTierLegendLegendary, CalendarDayTier.legendary),
+      (ArabicStrings.calendarTierLegendMythic, CalendarDayTier.mythic),
+    ];
     return Wrap(
       spacing: 14,
       runSpacing: 8,
       children: [
-        for (final item in items)
+        for (final item in statusItems)
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -389,6 +557,36 @@ class _Legend extends StatelessWidget {
               Text(item.$1, style: const TextStyle(fontSize: 11)),
             ],
           ),
+        if (tiersEnabled)
+          for (final item in tierItems)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 11,
+                  height: 11,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors:
+                          palette.styleFor(item.$2).fillGradient ??
+                          [
+                            palette.styleFor(item.$2).borderColor ??
+                                Theme.of(context).colorScheme.outline,
+                            Theme.of(context).colorScheme.outline,
+                          ],
+                    ),
+                    borderRadius: BorderRadius.circular(4),
+                    border: Border.all(
+                      color: palette.styleFor(item.$2).borderColor ??
+                          Theme.of(context).colorScheme.outline,
+                      width: 1,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 5),
+                Text(item.$1, style: const TextStyle(fontSize: 11)),
+              ],
+            ),
       ],
     );
   }

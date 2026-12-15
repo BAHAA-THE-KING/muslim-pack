@@ -17,7 +17,7 @@ class AppDatabase {
   static final AppDatabase instance = AppDatabase._();
 
   static const String dbFileName = 'muslim_pack.db';
-  static const int schemaVersion = 1;
+  static const int schemaVersion = 2;
 
   Database? _database;
   String? _explicitPath;
@@ -83,6 +83,7 @@ class AppDatabase {
         await db.setJournalMode('WAL');
       },
       onCreate: _onCreate,
+      onUpgrade: _onUpgrade,
     );
   }
 
@@ -145,6 +146,38 @@ class AppDatabase {
       });
     }
     await batch.commit(noResult: true);
+
+    await _createSunnahTables(db);
+  }
+
+  /// Creates the v2 Sunnah tables. Shared by fresh installs and upgrades so the
+  /// schema stays identical in both paths.
+  Future<void> _createSunnahTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS daily_sunnahs (
+        date_key TEXT NOT NULL,
+        sunnah_key TEXT NOT NULL,
+        rakahs INTEGER NOT NULL DEFAULT 2 CHECK (rakahs > 0),
+        completed_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (date_key, sunnah_key)
+      )
+    ''');
+
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_daily_sunnahs_date
+        ON daily_sunnahs (date_key ASC)
+    ''');
+  }
+
+  Future<void> _onUpgrade(
+    Database db,
+    int oldVersion,
+    int newVersion,
+  ) async {
+    if (oldVersion < 2) {
+      await _createSunnahTables(db);
+    }
   }
 
   /// Closes the main connection. Safe to call in tests; never call this from a

@@ -7,10 +7,13 @@ import '../data/local/app_database.dart';
 import '../data/repositories/prayer_repository.dart';
 import '../data/repositories/qada_repository.dart';
 import '../data/repositories/settings_repository.dart';
+import '../data/repositories/sunnah_repository.dart';
 import '../domain/models/app_settings.dart';
 import '../domain/models/daily_prayer_entry.dart';
 import '../domain/models/enums.dart';
+import '../domain/models/hero_scene_style.dart';
 import '../domain/models/qada_models.dart';
+import '../domain/models/sunnah_models.dart';
 import '../services/database_backup_service.dart';
 import '../services/notification_service.dart';
 import '../services/permission_health_service.dart';
@@ -39,6 +42,10 @@ final qadaRepositoryProvider = Provider<QadaRepository>(
     database: ref.watch(appDatabaseProvider),
     prayerRepository: ref.watch(prayerRepositoryProvider),
   ),
+);
+
+final sunnahRepositoryProvider = Provider<SunnahRepository>(
+  (ref) => SunnahRepository(database: ref.watch(appDatabaseProvider)),
 );
 
 final notificationServiceProvider = Provider<NotificationService>(
@@ -222,6 +229,95 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
     );
   }
 
+  Future<void> setHeroSceneStyle(HeroSceneStyle style) {
+    final current = state.value;
+    if (current == null) return Future.value();
+    return _persist(
+      current.copyWith(heroSceneStyle: style),
+      reschedule: false,
+    );
+  }
+
+  Future<void> setHeroSceneAnimated(bool value) {
+    final current = state.value;
+    if (current == null) return Future.value();
+    return _persist(
+      current.copyWith(heroSceneAnimated: value),
+      reschedule: false,
+    );
+  }
+
+  Future<void> setSunnahEnabled(bool value) {
+    final current = state.value;
+    if (current == null) return Future.value();
+    return _persist(
+      current.copyWith(sunnahEnabled: value),
+      reschedule: false,
+    );
+  }
+
+  Future<void> setSunnahShowNonConfirmed(bool value) {
+    final current = state.value;
+    if (current == null) return Future.value();
+    return _persist(
+      current.copyWith(sunnahShowNonConfirmed: value),
+      reschedule: false,
+    );
+  }
+
+  Future<void> setSunnahShowDailyNawafilCard(bool value) {
+    final current = state.value;
+    if (current == null) return Future.value();
+    return _persist(
+      current.copyWith(sunnahShowDailyNawafilCard: value),
+      reschedule: false,
+    );
+  }
+
+  Future<void> setSunnahShowWitrAfterIsha(bool value) {
+    final current = state.value;
+    if (current == null) return Future.value();
+    return _persist(
+      current.copyWith(sunnahShowWitrAfterIsha: value),
+      reschedule: false,
+    );
+  }
+
+  Future<void> setSunnahEnabledKey(SunnahType type, bool enabled) {
+    final current = state.value;
+    if (current == null) return Future.value();
+    final disabled = Set<String>.from(current.sunnahDisabledKeys);
+    if (enabled) {
+      disabled.remove(type.dbKey);
+    } else {
+      disabled.add(type.dbKey);
+    }
+    return _persist(
+      current.copyWith(sunnahDisabledKeys: disabled),
+      reschedule: false,
+    );
+  }
+
+  Future<void> setSunnahDefaultRakahs(SunnahType type, int rakahs) {
+    final current = state.value;
+    if (current == null) return Future.value();
+    final defaults = Map<String, int>.from(current.sunnahDefaultRakahs);
+    defaults[type.dbKey] = rakahs.clamp(type.minRakahs, type.maxRakahs);
+    return _persist(
+      current.copyWith(sunnahDefaultRakahs: defaults),
+      reschedule: false,
+    );
+  }
+
+  Future<void> setCalendarTierStylesEnabled(bool value) {
+    final current = state.value;
+    if (current == null) return Future.value();
+    return _persist(
+      current.copyWith(calendarTierStylesEnabled: value),
+      reschedule: false,
+    );
+  }
+
   Future<void> refresh() async {
     state = AsyncData(
       await ref.read(settingsRepositoryProvider).getSettings(),
@@ -244,9 +340,11 @@ class TodayState {
     required this.now,
     required this.settings,
     required this.times,
+    required this.yesterdayTimes,
     required this.windows,
     required this.entries,
     required this.statuses,
+    required this.sunnahEntries,
     required this.active,
     required this.nextWindow,
     required this.debt,
@@ -258,9 +356,11 @@ class TodayState {
   final DateTime now;
   final AppSettings settings;
   final PrayerDayTimes times;
+  final PrayerDayTimes yesterdayTimes;
   final Map<PrayerType, ComputedPrayerWindow> windows;
   final Map<PrayerType, DailyPrayerEntry> entries;
   final Map<PrayerType, PrayerStatus> statuses;
+  final Map<SunnahType, DailySunnahEntry> sunnahEntries;
   final ActivePrayerWindow? active;
   final ComputedPrayerWindow nextWindow;
   final QadaGlobalSummary debt;
@@ -273,6 +373,31 @@ class TodayState {
   bool get crossMidnightIshaPending =>
       hasCrossMidnightIsha &&
       !(crossMidnightIshaEntry?.status.isCompleted ?? false);
+
+  /// True while the currently active prayer still needs to be prayed.
+  ///
+  /// For daytime prayers the active window usually becomes completed the
+  /// moment the user taps "prayed", so this must consult the status rather than
+  /// only the window. For a cross-midnight Isha window it defers to that day's
+  /// stored entry.
+  bool get activePrayerIsPending {
+    final current = active;
+    if (current == null) return false;
+    if (current.dateKey != dateKey) return crossMidnightIshaPending;
+    return !statusFor(current.prayer).isCompleted;
+  }
+
+  /// The prayer whose window is still open but which was already completed,
+  /// used to show a passive completion pill instead of the action button.
+  PrayerType? get recentlyCompletedActivePrayer {
+    final current = active;
+    if (current == null || activePrayerIsPending) return null;
+    return current.prayer;
+  }
+
+  DailySunnahEntry? sunnahFor(SunnahType type) => sunnahEntries[type];
+
+  bool isSunnahDone(SunnahType type) => sunnahEntries.containsKey(type);
 
   PrayerStatus statusFor(PrayerType prayer) =>
       statuses[prayer] ?? PrayerStatus.upcoming;
@@ -300,6 +425,9 @@ class TodayNotifier extends AsyncNotifier<TodayState> {
     final dateKey = DateKeys.todayKey(instant);
     final timeService = PrayerTimeService(settings);
     final times = timeService.timesFor(instant);
+    final yesterdayTimes = timeService.timesFor(
+      instant.subtract(const Duration(days: 1)),
+    );
     final windows = timeService.windowsForDate(instant);
     final entries = {
       for (final entry
@@ -326,6 +454,9 @@ class TodayNotifier extends AsyncNotifier<TodayState> {
     final active = timeService.findActiveWindow(instant);
     final next = timeService.nextUpcomingWindow(instant);
     final debt = await ref.read(qadaRepositoryProvider).getSummary(now: instant);
+    final sunnahEntries = await ref
+        .read(sunnahRepositoryProvider)
+        .getByDateKey(dateKey);
     DailyPrayerEntry? crossMidnightIshaEntry;
     if (active != null && active.dateKey != dateKey) {
       crossMidnightIshaEntry = await ref
@@ -338,9 +469,11 @@ class TodayNotifier extends AsyncNotifier<TodayState> {
       now: instant,
       settings: settings,
       times: times,
+      yesterdayTimes: yesterdayTimes,
       windows: windows,
       entries: entries,
       statuses: statuses,
+      sunnahEntries: sunnahEntries,
       active: active,
       nextWindow: next,
       debt: debt,
@@ -418,6 +551,48 @@ class TodayNotifier extends AsyncNotifier<TodayState> {
     await ref.read(settingsProvider.notifier).setAlertMode(prayer, mode);
     await refresh();
   }
+
+  int _defaultRakahs(AppSettings settings, SunnahType sunnah) =>
+      settings.sunnahDefaultRakahs[sunnah.dbKey] ?? sunnah.defaultRakahs;
+
+  /// Toggles a Sunnah for [dateKey] (today by default).
+  Future<void> toggleSunnah(SunnahType sunnah, {String? dateKey}) async {
+    final current = state.value;
+    final targetKey = dateKey ?? current?.dateKey ?? DateKeys.todayKey();
+    final settings =
+        current?.settings ??
+        await ref.read(settingsRepositoryProvider).getSettings();
+    await ref.read(sunnahRepositoryProvider).toggle(
+      targetKey,
+      sunnah,
+      defaultRakahs: _defaultRakahs(settings, sunnah),
+    );
+    await refresh();
+    ref.invalidate(calendarProvider);
+  }
+
+  /// Sets (or adds) a custom rak'ah count for [dateKey].
+  Future<void> setSunnahRakahs(
+    SunnahType sunnah,
+    int rakahs, {
+    String? dateKey,
+  }) async {
+    final current = state.value;
+    final targetKey = dateKey ?? current?.dateKey ?? DateKeys.todayKey();
+    await ref
+        .read(sunnahRepositoryProvider)
+        .upsertRakahs(targetKey, sunnah, rakahs);
+    await refresh();
+    ref.invalidate(calendarProvider);
+  }
+
+  Future<void> removeSunnah(SunnahType sunnah, {String? dateKey}) async {
+    final current = state.value;
+    final targetKey = dateKey ?? current?.dateKey ?? DateKeys.todayKey();
+    await ref.read(sunnahRepositoryProvider).remove(targetKey, sunnah);
+    await refresh();
+    ref.invalidate(calendarProvider);
+  }
 }
 
 final todayProvider = AsyncNotifierProvider<TodayNotifier, TodayState>(
@@ -434,6 +609,7 @@ class CalendarState {
     required this.now,
     required this.settings,
     required this.statusesByDay,
+    required this.sunnahsByDay,
     required this.doneOnTimeCount,
     required this.qadaDoneCount,
     required this.missedCount,
@@ -444,6 +620,7 @@ class CalendarState {
   final DateTime now;
   final AppSettings settings;
   final Map<String, Map<PrayerType, PrayerStatus>> statusesByDay;
+  final Map<String, Map<SunnahType, DailySunnahEntry>> sunnahsByDay;
   final int doneOnTimeCount;
   final int qadaDoneCount;
   final int missedCount;
@@ -466,6 +643,9 @@ class CalendarState {
   }
 
   bool isTracked(String dateKey) => dateKey.compareTo(trackingStartKey) >= 0;
+
+  Map<SunnahType, DailySunnahEntry> sunnahsFor(String dateKey) =>
+      sunnahsByDay[dateKey] ?? const <SunnahType, DailySunnahEntry>{};
 }
 
 class CalendarNotifier extends AsyncNotifier<CalendarState> {
@@ -485,6 +665,9 @@ class CalendarNotifier extends AsyncNotifier<CalendarState> {
     final entryMap = {
       for (final entry in entries) '${entry.dateKey}|${entry.prayer.dbKey}': entry,
     };
+    final sunnahsByDay = await ref
+        .read(sunnahRepositoryProvider)
+        .getBetween(DateKeys.toDateKey(first), DateKeys.toDateKey(last));
 
     final timeService = PrayerTimeService(settings);
     final statusesByDay = <String, Map<PrayerType, PrayerStatus>>{};
@@ -527,6 +710,7 @@ class CalendarNotifier extends AsyncNotifier<CalendarState> {
       now: instant,
       settings: settings,
       statusesByDay: statusesByDay,
+      sunnahsByDay: sunnahsByDay,
       doneOnTimeCount: doneOnTime,
       qadaDoneCount: qadaDone,
       missedCount: missed,
@@ -619,6 +803,39 @@ class CalendarNotifier extends AsyncNotifier<CalendarState> {
     await refresh();
     ref.invalidate(todayProvider);
     ref.invalidate(qadaProvider);
+  }
+
+  Future<void> toggleSunnah(String dateKey, SunnahType sunnah) async {
+    final settings =
+        state.value?.settings ??
+        await ref.read(settingsRepositoryProvider).getSettings();
+    final defaultRakahs =
+        settings.sunnahDefaultRakahs[sunnah.dbKey] ?? sunnah.defaultRakahs;
+    await ref.read(sunnahRepositoryProvider).toggle(
+      dateKey,
+      sunnah,
+      defaultRakahs: defaultRakahs,
+    );
+    await refresh();
+    ref.invalidate(todayProvider);
+  }
+
+  Future<void> setSunnahRakahs(
+    String dateKey,
+    SunnahType sunnah,
+    int rakahs,
+  ) async {
+    await ref
+        .read(sunnahRepositoryProvider)
+        .upsertRakahs(dateKey, sunnah, rakahs);
+    await refresh();
+    ref.invalidate(todayProvider);
+  }
+
+  Future<void> removeSunnah(String dateKey, SunnahType sunnah) async {
+    await ref.read(sunnahRepositoryProvider).remove(dateKey, sunnah);
+    await refresh();
+    ref.invalidate(todayProvider);
   }
 }
 

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'calendar_tier_styles.dart';
 import 'prayer_status_colors.dart';
 
 class AppTheme {
@@ -13,6 +14,9 @@ class AppTheme {
     final statusColors = brightness == Brightness.dark
         ? PrayerStatusColors.dark
         : PrayerStatusColors.light;
+    final tierPalette = brightness == Brightness.dark
+        ? CalendarTierPalette.dark()
+        : CalendarTierPalette.light();
 
     final base = ThemeData(
       useMaterial3: true,
@@ -23,7 +27,7 @@ class AppTheme {
     );
 
     return base.copyWith(
-      extensions: <ThemeExtension<dynamic>>[statusColors],
+      extensions: <ThemeExtension<dynamic>>[statusColors, tierPalette],
       textTheme: base.textTheme.apply(
         bodyColor: colorScheme.onSurface,
         displayColor: colorScheme.onSurface,

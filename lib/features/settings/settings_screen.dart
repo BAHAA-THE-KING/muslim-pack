@@ -11,9 +11,13 @@ import '../../core/constants/arabic_strings.dart';
 import '../../core/theme/theme_presets.dart';
 import '../../domain/models/app_settings.dart';
 import '../../domain/models/backup_models.dart';
+import '../../domain/models/day_timespan.dart';
 import '../../domain/models/enums.dart';
+import '../../domain/models/hero_scene_style.dart';
+import '../../domain/models/sunnah_models.dart';
 import '../../providers/app_providers.dart';
 import '../../services/permission_health_service.dart';
+import '../today/hero_scene/hero_scene_background.dart';
 
 /// Arabic labels for the adhan calculation methods.
 const Map<String, String> _calculationMethods = {
@@ -89,6 +93,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ThemePresets.hexToColor(settings.themeSeedHex),
                   ),
                 ),
+                const Divider(height: 28),
+                _HeroSceneSection(settings: settings),
+                const Divider(height: 28),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text(ArabicStrings.calendarTierToggle),
+                  value: settings.calendarTierStylesEnabled,
+                  onChanged: (value) => ref
+                      .read(settingsProvider.notifier)
+                      .setCalendarTierStylesEnabled(value),
+                ),
               ],
             ),
             const SizedBox(height: 14),
@@ -119,6 +134,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       .setCustomAudio(''),
                 ),
               ],
+            ),
+            const SizedBox(height: 14),
+            _SectionCard(
+              title: ArabicStrings.sunnahCard,
+              icon: Icons.auto_awesome_rounded,
+              children: [_SunnahSettingsSection(settings: settings)],
             ),
             const SizedBox(height: 14),
             _SectionCard(
@@ -558,6 +579,276 @@ class _AppearanceSection extends ConsumerWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _HeroSceneSection extends ConsumerStatefulWidget {
+  const _HeroSceneSection({required this.settings});
+
+  final AppSettings settings;
+
+  @override
+  ConsumerState<_HeroSceneSection> createState() => _HeroSceneSectionState();
+}
+
+class _HeroSceneSectionState extends ConsumerState<_HeroSceneSection> {
+  DayTimespan _preview = DayTimespan.preDawn;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final settings = widget.settings;
+    final notifier = ref.read(settingsProvider.notifier);
+    final isMinimal = settings.heroSceneStyle == HeroSceneStyle.minimalGradient;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          ArabicStrings.heroSceneSection,
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          child: SegmentedButton<HeroSceneStyle>(
+            segments: [
+              for (final style in HeroSceneStyle.values)
+                ButtonSegment(value: style, label: Text(style.labelAr)),
+            ],
+            selected: {settings.heroSceneStyle},
+            showSelectedIcon: false,
+            onSelectionChanged: (value) =>
+                notifier.setHeroSceneStyle(value.first),
+          ),
+        ),
+        const SizedBox(height: 4),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text(ArabicStrings.heroSceneAnimatedLabel),
+          value: settings.heroSceneAnimated && !isMinimal,
+          onChanged: isMinimal
+              ? null
+              : (value) => notifier.setHeroSceneAnimated(value),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          ArabicStrings.heroScenePreview,
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 6),
+        SizedBox(
+          height: 110,
+          child: HeroSceneBackground(
+            timespan: _preview,
+            progress: 0.5,
+            style: settings.heroSceneStyle,
+            animated: settings.heroSceneAnimated && !isMinimal,
+            borderRadius: BorderRadius.circular(16),
+            child: Center(
+              child: Text(
+                _preview.labelAr,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 16,
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 40,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: DayTimespan.values.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 6),
+            itemBuilder: (context, index) {
+              final span = DayTimespan.values[index];
+              return ChoiceChip(
+                label: Text(span.labelAr),
+                selected: _preview == span,
+                onSelected: (_) => setState(() => _preview = span),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SunnahSettingsSection extends ConsumerWidget {
+  const _SunnahSettingsSection({required this.settings});
+
+  final AppSettings settings;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final notifier = ref.read(settingsProvider.notifier);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          ArabicStrings.sunnahSubtitleNote,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+            height: 1.5,
+          ),
+        ),
+        const SizedBox(height: 6),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text(ArabicStrings.sunnahEnableTracking),
+          value: settings.sunnahEnabled,
+          onChanged: notifier.setSunnahEnabled,
+        ),
+        if (settings.sunnahEnabled) ...[
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text(ArabicStrings.sunnahShowNonConfirmed),
+            subtitle: const Text(ArabicStrings.sunnahShowNonConfirmedDesc),
+            value: settings.sunnahShowNonConfirmed,
+            onChanged: notifier.setSunnahShowNonConfirmed,
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text(ArabicStrings.sunnahShowDailyCard),
+            subtitle: const Text(ArabicStrings.sunnahShowDailyCardDesc),
+            value: settings.sunnahShowDailyNawafilCard,
+            onChanged: notifier.setSunnahShowDailyNawafilCard,
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text(ArabicStrings.sunnahShowWitrAfterIsha),
+            value: settings.sunnahShowWitrAfterIsha,
+            onChanged: notifier.setSunnahShowWitrAfterIsha,
+          ),
+          const SizedBox(height: 4),
+          Theme(
+            data: theme.copyWith(dividerColor: Colors.transparent),
+            child: ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: const EdgeInsets.only(bottom: 6),
+              leading: Icon(
+                Icons.tune_rounded,
+                color: theme.colorScheme.primary,
+              ),
+              title: Text(
+                ArabicStrings.sunnahCustomize,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              children: [
+                for (final category in [
+                  SunnahCategory.rawatibConfirmed,
+                  SunnahCategory.rawatibNonConfirmed,
+                  SunnahCategory.dailyNawafil,
+                ]) ...[
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 8, bottom: 2),
+                      child: Text(
+                        category.nameAr,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                  for (final type in SunnahCatalog.byCategory(category))
+                    _SunnahSettingRow(
+                      type: type,
+                      settings: settings,
+                      notifier: notifier,
+                    ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _SunnahSettingRow extends StatelessWidget {
+  const _SunnahSettingRow({
+    required this.type,
+    required this.settings,
+    required this.notifier,
+  });
+
+  final SunnahType type;
+  final AppSettings settings;
+  final SettingsNotifier notifier;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final enabled = !settings.sunnahDisabledKeys.contains(type.dbKey);
+    final rakahs =
+        settings.sunnahDefaultRakahs[type.dbKey] ?? type.defaultRakahs;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              type.nameAr,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          if (type.isFlexible && enabled)
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              onPressed: rakahs - type.rakahStep >= type.minRakahs
+                  ? () => notifier.setSunnahDefaultRakahs(
+                      type,
+                      rakahs - type.rakahStep,
+                    )
+                  : null,
+              icon: const Icon(Icons.remove_circle_outline_rounded, size: 20),
+            ),
+          if (type.isFlexible && enabled)
+            SizedBox(
+              width: 26,
+              child: Text(
+                '$rakahs',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          if (type.isFlexible && enabled)
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              onPressed: rakahs + type.rakahStep <= type.maxRakahs
+                  ? () => notifier.setSunnahDefaultRakahs(
+                      type,
+                      rakahs + type.rakahStep,
+                    )
+                  : null,
+              icon: const Icon(Icons.add_circle_outline_rounded, size: 20),
+            ),
+          Switch(
+            value: enabled,
+            onChanged: (value) => notifier.setSunnahEnabledKey(type, value),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -272,4 +272,42 @@ class ArabicStrings {
   // Backup filename prefix
   static const backupFilePrefix = 'muslim_pack_backup';
   static const backupShareTitle = 'نسخة احتياطية - زاد المسلم';
+
+  // Hero scene
+  static const heroSceneSection = 'مشهد بطاقة المواقيت';
+  static const heroSceneAnimatedLabel = 'تحريك المشهد';
+  static const heroScenePreview = 'معاينة المشهد';
+  static const activePrayerCompleted = 'تمت صلاة %s';
+  static const nextPrayerHint = 'الصلاة القادمة';
+  static const backupSunnahs = 'عدد السنن المسجلة';
+
+  // Sunnah & Nawafil
+  static const sunnahCard = 'السنن والنوافل';
+  static const sunnahSubtitleNote =
+      'لا توجد تنبيهات أو قضاء للسنن والنوافل؛ تظهر تلقائياً بعد تسجيل الصلاة.';
+  static const sunnahEnableTracking = 'تفعيل تتبع السنن والنوافل';
+  static const sunnahShowNonConfirmed = 'إظهار السنن غير المؤكدة';
+  static const sunnahShowNonConfirmedDesc =
+      'قبل العصر والمغرب والعشاء، وركعتان إضافيتان بعد الظهر';
+  static const sunnahShowDailyCard = 'إظهار بطاقة النوافل اليومية';
+  static const sunnahShowDailyCardDesc =
+      'الضحى والوتر وقيام الليل ونوافل الأسباب';
+  static const sunnahShowWitrAfterIsha = 'إظهار الوتر ضمن سنن العشاء';
+  static const sunnahCustomize = 'تخصيص السنن وعدد الركعات الافتراضي';
+  static const sunnahLinkedLabel = 'السنن المرتبطة:';
+  static const sunnahAndRawatib = 'السنن والرواتب';
+  static const sunnahOccasionalLabel = 'نوافل الأسباب والتطوع:';
+  static const nawafilCardTitle = 'السنن والنوافل اليومية';
+  static const nawafilActiveNow = 'وقتها الآن';
+  static const nawafilAddOther = 'تسجيل نافلة أخرى';
+  static const nawafilPickerTitle = 'اختيار نافلة';
+  static const rakahCount = 'عدد الركعات';
+  static const rakahShortSuffix = 'ركعة';
+
+  // Calendar tiers
+  static const calendarTierToggle = 'تمييز الأيام المكتملة في التقويم';
+  static const calendarTierLegendRare = 'مكتمل بقضاء';
+  static const calendarTierLegendEpic = 'فروض كاملة';
+  static const calendarTierLegendLegendary = 'فروض ورواتب';
+  static const calendarTierLegendMythic = 'فروض ورواتب ونوافل';
 }
