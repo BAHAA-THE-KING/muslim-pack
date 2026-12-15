@@ -165,6 +165,11 @@ class ArabicStrings {
 
   // Settings
   static const settingsTitle = 'الإعدادات';
+  static const settingsHubHint = 'اختر قسماً للتعديل';
+  static const settingsGroupExperience = 'التجربة والتخصيص';
+  static const settingsGroupData = 'البيانات والموثوقية';
+  static const settingsEnabledShort = 'مفعّل';
+  static const settingsDisabledShort = 'متوقف';
   static const appearanceCard = 'المظهر والألوان';
   static const themeMode = 'وضع المظهر';
   static const themeSystem = 'تلقائي';
@@ -173,6 +178,8 @@ class ArabicStrings {
   static const colorPresets = 'ألوان التطبيق الجاهزة';
   static const customColor = 'اختيار لون مخصص...';
   static const backupCard = 'النسخ الاحتياطي والاستعادة (قاعدة البيانات)';
+  static const backupCardHub = 'النسخ الاحتياطي والاستعادة';
+  static const backupCardShort = 'النسخ الاحتياطي';
   static const lastBackupAt = 'آخر نسخة احتياطية';
   static const neverBackedUp = 'لم يتم إنشاء نسخة بعد';
   static const saveDbFile = 'حفظ ملف DB';
@@ -224,6 +231,7 @@ class ArabicStrings {
   static const locationAndMethod = 'الموقع وطريقة الحساب';
   static const editLocation = 'تعديل الموقع';
   static const healthCard = 'موثوقية العمل في الخلفية (أندرويد)';
+  static const healthCardHub = 'موثوقية العمل في الخلفية';
   static const healthNotifications = 'إشعارات النظام';
   static const healthExactAlarms = 'المنبهات الدقيقة';
   static const healthFullScreen = 'المنبه فوق شاشة القفل';
@@ -231,6 +239,7 @@ class ArabicStrings {
   static const healthLocation = 'إذن الموقع';
   static const healthGranted = 'يعمل';
   static const healthMissing = 'يحتاج تفعيل';
+  static const healthChecking = 'جارٍ الفحص...';
   static const oemGuide = 'تعليمات هواتف شاومي وسامسونج وأوبو';
   static const oemGuideBody = '''
 • شاومي/ريديمي: الإعدادات ← التطبيقات ← إدارة التطبيقات ← زاد المسلم ← التحكم التلقائي في التشغيل (تفعيل)، ثم توفير الطاقة ← بدون قيود.

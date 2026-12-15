@@ -76,6 +76,51 @@ final permissionHealthServiceProvider = Provider<PermissionHealthService>(
   (ref) => const PermissionHealthService(),
 );
 
+/// Shared Android permission snapshot used by both the settings hub summary
+/// and the background-reliability detail page.
+class PermissionHealthNotifier extends AsyncNotifier<PermissionHealth> {
+  @override
+  Future<PermissionHealth> build() =>
+      ref.watch(permissionHealthServiceProvider).check();
+
+  Future<void> refresh() async {
+    if (state.isLoading) return;
+    state = const AsyncLoading();
+    state = await AsyncValue.guard(
+      () => ref.read(permissionHealthServiceProvider).check(),
+    );
+  }
+
+  Future<void> request(String kind) async {
+    final service = ref.read(permissionHealthServiceProvider);
+    switch (kind) {
+      case 'notifications':
+        await service.requestNotifications();
+      case 'exact':
+        await service.requestExactAlarms();
+      case 'battery':
+        await service.requestBatteryUnrestricted();
+      case 'fullscreen':
+        await service.requestNotifications();
+      case 'location':
+        await service.requestLocation();
+    }
+    await refresh();
+  }
+
+  Future<void> requestAll() async {
+    state = const AsyncLoading();
+    state = await AsyncValue.guard(
+      () => ref.read(permissionHealthServiceProvider).requestAll(),
+    );
+  }
+}
+
+final permissionHealthProvider =
+    AsyncNotifierProvider<PermissionHealthNotifier, PermissionHealth>(
+      PermissionHealthNotifier.new,
+    );
+
 // ---------------------------------------------------------------------------
 // Settings
 // ---------------------------------------------------------------------------
@@ -232,10 +277,7 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
   Future<void> setHeroSceneStyle(HeroSceneStyle style) {
     final current = state.value;
     if (current == null) return Future.value();
-    return _persist(
-      current.copyWith(heroSceneStyle: style),
-      reschedule: false,
-    );
+    return _persist(current.copyWith(heroSceneStyle: style), reschedule: false);
   }
 
   Future<void> setHeroSceneAnimated(bool value) {
@@ -250,10 +292,7 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
   Future<void> setSunnahEnabled(bool value) {
     final current = state.value;
     if (current == null) return Future.value();
-    return _persist(
-      current.copyWith(sunnahEnabled: value),
-      reschedule: false,
-    );
+    return _persist(current.copyWith(sunnahEnabled: value), reschedule: false);
   }
 
   Future<void> setSunnahShowNonConfirmed(bool value) {
@@ -319,16 +358,13 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
   }
 
   Future<void> refresh() async {
-    state = AsyncData(
-      await ref.read(settingsRepositoryProvider).getSettings(),
-    );
+    state = AsyncData(await ref.read(settingsRepositoryProvider).getSettings());
   }
 }
 
-final settingsProvider =
-    AsyncNotifierProvider<SettingsNotifier, AppSettings>(
-      SettingsNotifier.new,
-    );
+final settingsProvider = AsyncNotifierProvider<SettingsNotifier, AppSettings>(
+  SettingsNotifier.new,
+);
 
 // ---------------------------------------------------------------------------
 // Today
@@ -367,8 +403,7 @@ class TodayState {
   final DateTime sunrise;
   final DailyPrayerEntry? crossMidnightIshaEntry;
 
-  bool get hasCrossMidnightIsha =>
-      active != null && active!.dateKey != dateKey;
+  bool get hasCrossMidnightIsha => active != null && active!.dateKey != dateKey;
 
   bool get crossMidnightIshaPending =>
       hasCrossMidnightIsha &&
@@ -453,7 +488,9 @@ class TodayNotifier extends AsyncNotifier<TodayState> {
     }
     final active = timeService.findActiveWindow(instant);
     final next = timeService.nextUpcomingWindow(instant);
-    final debt = await ref.read(qadaRepositoryProvider).getSummary(now: instant);
+    final debt = await ref
+        .read(qadaRepositoryProvider)
+        .getSummary(now: instant);
     final sunnahEntries = await ref
         .read(sunnahRepositoryProvider)
         .getByDateKey(dateKey);
@@ -497,18 +534,18 @@ class TodayNotifier extends AsyncNotifier<TodayState> {
         await ref.read(settingsRepositoryProvider).getSettings();
     final window = PrayerTimeService(settings).getWindow(targetKey, prayer);
 
-    await ref.read(prayerRepositoryProvider).markDone(
-      dateKey: targetKey,
-      prayer: prayer,
-      scheduledAt: window.startAt,
-      windowEndAt: window.missedCutoffAt,
-      now: now,
-    );
-    await ref.read(reminderSchedulerProvider).onPrayerCompleted(
-      targetKey,
-      prayer,
-      now: now,
-    );
+    await ref
+        .read(prayerRepositoryProvider)
+        .markDone(
+          dateKey: targetKey,
+          prayer: prayer,
+          scheduledAt: window.startAt,
+          windowEndAt: window.missedCutoffAt,
+          now: now,
+        );
+    await ref
+        .read(reminderSchedulerProvider)
+        .onPrayerCompleted(targetKey, prayer, now: now);
     await refresh();
     ref.invalidate(qadaProvider);
     ref.invalidate(calendarProvider);
@@ -534,14 +571,16 @@ class TodayNotifier extends AsyncNotifier<TodayState> {
         state.value?.settings ??
         await ref.read(settingsRepositoryProvider).getSettings();
     final window = PrayerTimeService(settings).getWindow(dateKey, prayer);
-    await ref.read(qadaRepositoryProvider).resolveSpecificMissedPrayer(
-      dateKey: dateKey,
-      prayer: prayer,
-      mode: mode,
-      scheduledAt: window.startAt,
-      windowEndAt: window.missedCutoffAt,
-      now: DateTime.now(),
-    );
+    await ref
+        .read(qadaRepositoryProvider)
+        .resolveSpecificMissedPrayer(
+          dateKey: dateKey,
+          prayer: prayer,
+          mode: mode,
+          scheduledAt: window.startAt,
+          windowEndAt: window.missedCutoffAt,
+          now: DateTime.now(),
+        );
     await refresh();
     ref.invalidate(qadaProvider);
     ref.invalidate(calendarProvider);
@@ -562,11 +601,13 @@ class TodayNotifier extends AsyncNotifier<TodayState> {
     final settings =
         current?.settings ??
         await ref.read(settingsRepositoryProvider).getSettings();
-    await ref.read(sunnahRepositoryProvider).toggle(
-      targetKey,
-      sunnah,
-      defaultRakahs: _defaultRakahs(settings, sunnah),
-    );
+    await ref
+        .read(sunnahRepositoryProvider)
+        .toggle(
+          targetKey,
+          sunnah,
+          defaultRakahs: _defaultRakahs(settings, sunnah),
+        );
     await refresh();
     ref.invalidate(calendarProvider);
   }
@@ -663,7 +704,8 @@ class CalendarNotifier extends AsyncNotifier<CalendarState> {
         .read(prayerRepositoryProvider)
         .getBetween(DateKeys.toDateKey(first), DateKeys.toDateKey(last));
     final entryMap = {
-      for (final entry in entries) '${entry.dateKey}|${entry.prayer.dbKey}': entry,
+      for (final entry in entries)
+        '${entry.dateKey}|${entry.prayer.dbKey}': entry,
     };
     final sunnahsByDay = await ref
         .read(sunnahRepositoryProvider)
@@ -682,7 +724,8 @@ class CalendarNotifier extends AsyncNotifier<CalendarState> {
       final statuses = <PrayerType, PrayerStatus>{};
       for (final prayer in PrayerType.values) {
         final entry = entryMap['$dateKey|${prayer.dbKey}'];
-        final status = entry?.status ??
+        final status =
+            entry?.status ??
             _resolveStatus(
               windows[prayer]!,
               instant,
@@ -753,9 +796,7 @@ class CalendarNotifier extends AsyncNotifier<CalendarState> {
 
   Future<void> goToMonth(DateTime month) async {
     final settings = await ref.read(settingsRepositoryProvider).getSettings();
-    state = AsyncData(
-      await _load(settings, DateKeys.firstDayOfMonth(month)),
-    );
+    state = AsyncData(await _load(settings, DateKeys.firstDayOfMonth(month)));
   }
 
   ComputedPrayerWindow windowFor(String dateKey, PrayerType prayer) {
@@ -773,14 +814,16 @@ class CalendarNotifier extends AsyncNotifier<CalendarState> {
   }) async {
     final settings = await ref.read(settingsRepositoryProvider).getSettings();
     final window = PrayerTimeService(settings).getWindow(dateKey, prayer);
-    await ref.read(qadaRepositoryProvider).resolveSpecificMissedPrayer(
-      dateKey: dateKey,
-      prayer: prayer,
-      mode: mode,
-      scheduledAt: window.startAt,
-      windowEndAt: window.missedCutoffAt,
-      now: DateTime.now(),
-    );
+    await ref
+        .read(qadaRepositoryProvider)
+        .resolveSpecificMissedPrayer(
+          dateKey: dateKey,
+          prayer: prayer,
+          mode: mode,
+          scheduledAt: window.startAt,
+          windowEndAt: window.missedCutoffAt,
+          now: DateTime.now(),
+        );
     await refresh();
     ref.invalidate(todayProvider);
     ref.invalidate(qadaProvider);
@@ -789,17 +832,18 @@ class CalendarNotifier extends AsyncNotifier<CalendarState> {
   Future<void> markDone(String dateKey, PrayerType prayer) async {
     final settings = await ref.read(settingsRepositoryProvider).getSettings();
     final window = PrayerTimeService(settings).getWindow(dateKey, prayer);
-    await ref.read(prayerRepositoryProvider).markDone(
-      dateKey: dateKey,
-      prayer: prayer,
-      scheduledAt: window.startAt,
-      windowEndAt: window.missedCutoffAt,
-      now: DateTime.now(),
-    );
-    await ref.read(reminderSchedulerProvider).onPrayerCompleted(
-      dateKey,
-      prayer,
-    );
+    await ref
+        .read(prayerRepositoryProvider)
+        .markDone(
+          dateKey: dateKey,
+          prayer: prayer,
+          scheduledAt: window.startAt,
+          windowEndAt: window.missedCutoffAt,
+          now: DateTime.now(),
+        );
+    await ref
+        .read(reminderSchedulerProvider)
+        .onPrayerCompleted(dateKey, prayer);
     await refresh();
     ref.invalidate(todayProvider);
     ref.invalidate(qadaProvider);
@@ -811,11 +855,9 @@ class CalendarNotifier extends AsyncNotifier<CalendarState> {
         await ref.read(settingsRepositoryProvider).getSettings();
     final defaultRakahs =
         settings.sunnahDefaultRakahs[sunnah.dbKey] ?? sunnah.defaultRakahs;
-    await ref.read(sunnahRepositoryProvider).toggle(
-      dateKey,
-      sunnah,
-      defaultRakahs: defaultRakahs,
-    );
+    await ref
+        .read(sunnahRepositoryProvider)
+        .toggle(dateKey, sunnah, defaultRakahs: defaultRakahs);
     await refresh();
     ref.invalidate(todayProvider);
   }
@@ -839,10 +881,9 @@ class CalendarNotifier extends AsyncNotifier<CalendarState> {
   }
 }
 
-final calendarProvider =
-    AsyncNotifierProvider<CalendarNotifier, CalendarState>(
-      CalendarNotifier.new,
-    );
+final calendarProvider = AsyncNotifierProvider<CalendarNotifier, CalendarState>(
+  CalendarNotifier.new,
+);
 
 // ---------------------------------------------------------------------------
 // Qada
@@ -906,6 +947,4 @@ final qadaProvider = AsyncNotifierProvider<QadaNotifier, QadaGlobalSummary>(
 // Alarms
 // ---------------------------------------------------------------------------
 
-final alarmRingingProvider = StreamProvider<AlarmSet>(
-  (ref) => Alarm.ringing,
-);
+final alarmRingingProvider = StreamProvider<AlarmSet>((ref) => Alarm.ringing);

@@ -99,11 +99,11 @@ class _MainShellState extends ConsumerState<MainShell>
       });
     });
 
-    final screens = const [
-      TodayScreen(),
-      CalendarScreen(),
-      QadaScreen(),
-      SettingsScreen(),
+    final screens = <Widget>[
+      const TodayScreen(),
+      const CalendarScreen(),
+      const QadaScreen(),
+      SettingsScreen(isActive: _index == 3),
     ];
 
     return Scaffold(
