@@ -375,7 +375,10 @@ class ReminderSchedulerService {
     final completed = (await _sunnahRepository.getByDateKey(dateKey))
         .keys
         .toSet();
-    final remaining = SunnahCatalog.remainingLinkedForPrayer(
+    // Before-fard Sunnahs are shown on the alarm screen, where the user can
+    // log them before marking the prayer done. Reminding about them here would
+    // be too late, so the follow-up only covers Sunnahs after the fard.
+    final remaining = SunnahCatalog.remainingAfterFardForPrayer(
       prayer,
       settings,
       isFriday: isFriday,

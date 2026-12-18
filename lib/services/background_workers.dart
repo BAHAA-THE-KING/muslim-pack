@@ -139,7 +139,10 @@ Future<void> _handleMarkSunnahsDone({
   final completed = (await sunnahRepository.getByDateKey(dateKey))
       .keys
       .toSet();
-  final remaining = SunnahCatalog.remainingLinkedForPrayer(
+  // The follow-up only lists after-fard Sunnahs, so only those may be logged
+  // by its "mark done" action. Before-fard Sunnahs must not be silently
+  // recorded after the prayer has already been completed.
+  final remaining = SunnahCatalog.remainingAfterFardForPrayer(
     prayer,
     settings,
     isFriday: isFriday,

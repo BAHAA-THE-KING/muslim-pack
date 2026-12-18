@@ -262,6 +262,7 @@ class ArabicStrings {
 
   // Alarm screen
   static const alarmTimeFor = 'حان وقت صلاة %s';
+  static const alarmBeforePrayerSunnahs = 'سنن قبل الصلاة';
   static const alarmBody = 'حي على الصلاة';
   static const alarmReminderNumber = 'تذكير رقم %s - لم تسجل الصلاة بعد';
   static const alarmPrayedButton = 'صليت (إيقاف وتسجيل الصلاة)';

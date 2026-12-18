@@ -65,23 +65,35 @@ class _AlarmRingScreenState extends ConsumerState<AlarmRingScreen>
     final reminderNumber = (payload?.slot ?? 0) + 1;
     final clock = DateFormat.Hm('ar').format(_now);
 
+    final isFriday = payload == null
+        ? false
+        : DateKeys.fromDateKey(payload.dateKey).weekday == DateTime.friday;
+
+    // Before-fard Sunnahs stay tappable here so they can be logged while the
+    // alarm is ringing. After completion it is too late for them, so the
+    // follow-up reminder (and the hint on this page) only cover after-fard ones.
     String? sunnahHint;
+    List<SunnahType> beforeSunnahs = const <SunnahType>[];
     final settings = ref.watch(settingsProvider).value;
     if (payload != null && settings != null && settings.sunnahEnabled) {
       final entries = ref
           .watch(sunnahEntriesForDateProvider(payload.dateKey))
           .value;
       if (entries != null) {
-        final isFriday =
-            DateKeys.fromDateKey(payload.dateKey).weekday == DateTime.friday;
-        final remaining = SunnahCatalog.remainingLinkedForPrayer(
+        final completed = entries.keys.toSet();
+        beforeSunnahs = SunnahCatalog.remainingBeforeFardForPrayer(
           payload.prayer,
           settings,
           isFriday: isFriday,
-          completed: entries.keys.toSet(),
+          completed: completed,
         );
         final hint = SunnahCatalog.formatLinkedHint(
-          remaining,
+          SunnahCatalog.remainingAfterFardForPrayer(
+            payload.prayer,
+            settings,
+            isFriday: isFriday,
+            completed: completed,
+          ),
           isFriday: isFriday,
         );
         if (hint.isNotEmpty) sunnahHint = hint;
@@ -133,6 +145,14 @@ class _AlarmRingScreenState extends ConsumerState<AlarmRingScreen>
                     ),
                   ),
                 ],
+                if (beforeSunnahs.isNotEmpty)
+                  AlarmBeforeSunnahChips(
+                    sunnahs: beforeSunnahs,
+                    isFriday: isFriday,
+                    onLog: (sunnah) => ref
+                        .read(todayProvider.notifier)
+                        .toggleSunnah(sunnah, dateKey: payload!.dateKey),
+                  ),
                 const SizedBox(height: 8),
                 Text(
                   clock,
@@ -267,5 +287,50 @@ class _AlarmPayload {
     } catch (_) {
       return null;
     }
+  }
+}
+
+/// Unlogged Sunnahs that must still be done before the fard. They stay tappable
+/// on the alarm screen so the user can log them before marking the prayer done.
+class AlarmBeforeSunnahChips extends StatelessWidget {
+  const AlarmBeforeSunnahChips({
+    super.key,
+    required this.sunnahs,
+    required this.isFriday,
+    required this.onLog,
+  });
+
+  final List<SunnahType> sunnahs;
+  final bool isFriday;
+  final Future<void> Function(SunnahType sunnah) onLog;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      children: [
+        const SizedBox(height: 12),
+        Text(
+          ArabicStrings.alarmBeforePrayerSunnahs,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            for (final sunnah in sunnahs)
+              ActionChip(
+                label: Text(sunnah.nameFor(isFriday: isFriday)),
+                onPressed: () => onLog(sunnah),
+              ),
+          ],
+        ),
+      ],
+    );
   }
 }

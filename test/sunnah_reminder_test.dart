@@ -140,6 +140,61 @@ void main() {
       expect(hint, isNot(contains(SunnahType.dhuhrBefore.nameAr)));
     });
 
+    test('before- and after-fard remainders are disjoint', () {
+      final settings = AppSettings.defaults();
+
+      final before = SunnahCatalog.remainingBeforeFardForPrayer(
+        PrayerType.dhuhr,
+        settings,
+        isFriday: false,
+        completed: const {},
+      );
+      final after = SunnahCatalog.remainingAfterFardForPrayer(
+        PrayerType.dhuhr,
+        settings,
+        isFriday: false,
+        completed: const {},
+      );
+
+      expect(before, [SunnahType.dhuhrBefore]);
+      expect(after, contains(SunnahType.dhuhrAfter));
+      expect(after, isNot(contains(SunnahType.dhuhrBefore)));
+      expect(
+        [...before, ...after],
+        SunnahCatalog.remainingLinkedForPrayer(
+          PrayerType.dhuhr,
+          settings,
+          isFriday: false,
+          completed: const {},
+        ),
+      );
+    });
+
+    test('Witr after Isha stays in the after-fard remainder', () {
+      final settings = AppSettings.defaults().copyWith(
+        sunnahShowNonConfirmed: true,
+      );
+
+      expect(
+        SunnahCatalog.remainingAfterFardForPrayer(
+          PrayerType.isha,
+          settings,
+          isFriday: false,
+          completed: const {},
+        ),
+        contains(SunnahType.witr),
+      );
+      expect(
+        SunnahCatalog.remainingBeforeFardForPrayer(
+          PrayerType.isha,
+          settings,
+          isFriday: false,
+          completed: const {},
+        ),
+        contains(SunnahType.ishaBefore),
+      );
+    });
+
     test('Isha linked set includes Witr only when configured', () {
       final settings = AppSettings.defaults();
 
@@ -476,12 +531,13 @@ void main() {
       expect(fake.shownSunnah, contains(qiyamId));
     });
 
-    test('marking a fard done with remaining Sunnahs posts a follow-up', () async {
+    test('follow-up reminds only about Sunnahs after the completed fard',
+        () async {
       await save(baseSettings);
-      final now = times.fajr.add(const Duration(minutes: 10));
-      await service.onPrayerCompleted(dateKey, PrayerType.fajr, now: now);
+      final now = times.dhuhr.add(const Duration(minutes: 10));
+      await service.onPrayerCompleted(dateKey, PrayerType.dhuhr, now: now);
 
-      final followupId = AlarmId.followup(dateKey, PrayerType.fajr);
+      final followupId = AlarmId.followup(dateKey, PrayerType.dhuhr);
       expect(
         fake.shownSunnah[followupId],
         SunnahReminderAction.markSunnahsDone,
@@ -490,41 +546,58 @@ void main() {
         fake.shownTitles[followupId],
         ArabicStrings.notifSunnahFollowupTitle.replaceFirst(
           '%s',
-          PrayerType.fajr.nameAr,
+          PrayerType.dhuhr.nameForDateKey(dateKey),
         ),
       );
       expect(
         fake.shownBodies[followupId],
-        contains(SunnahType.fajrBefore.nameAr),
+        contains(SunnahType.dhuhrAfter.nameAr),
       );
-      final window = timeService.getWindow(dateKey, PrayerType.fajr);
+      expect(
+        fake.shownBodies[followupId],
+        isNot(contains(SunnahType.dhuhrBefore.nameAr)),
+      );
+      final window = timeService.getWindow(dateKey, PrayerType.dhuhr);
       expect(
         fake.shownTimeouts[followupId],
         window.missedCutoffAt.difference(now),
       );
     });
 
-    test('follow-up timeout floors at 30 seconds', () async {
+    test('before-fard Sunnahs never trigger a post-completion follow-up',
+        () async {
       await save(baseSettings);
-      final now = times.sunrise.add(const Duration(hours: 1));
+      final now = times.fajr.add(const Duration(minutes: 10));
       await service.onPrayerCompleted(dateKey, PrayerType.fajr, now: now);
 
       expect(
-        fake.shownTimeouts[AlarmId.followup(dateKey, PrayerType.fajr)],
+        fake.shownSunnah,
+        isNot(contains(AlarmId.followup(dateKey, PrayerType.fajr))),
+      );
+    });
+
+    test('follow-up timeout floors at 30 seconds', () async {
+      await save(baseSettings);
+      final now = times.asr.add(const Duration(minutes: 30));
+      await service.onPrayerCompleted(dateKey, PrayerType.dhuhr, now: now);
+
+      expect(
+        fake.shownTimeouts[AlarmId.followup(dateKey, PrayerType.dhuhr)],
         const Duration(seconds: 30),
       );
     });
 
     test('skips the follow-up when all linked Sunnahs are logged', () async {
       await save(baseSettings);
-      final now = times.fajr.add(const Duration(minutes: 10));
-      await sunnahRepo.upsertRakahs(dateKey, SunnahType.fajrBefore, 2);
+      final now = times.dhuhr.add(const Duration(minutes: 10));
+      await sunnahRepo.upsertRakahs(dateKey, SunnahType.dhuhrBefore, 4);
+      await sunnahRepo.upsertRakahs(dateKey, SunnahType.dhuhrAfter, 2);
 
-      await service.onPrayerCompleted(dateKey, PrayerType.fajr, now: now);
+      await service.onPrayerCompleted(dateKey, PrayerType.dhuhr, now: now);
 
       expect(
         fake.shownSunnah,
-        isNot(contains(AlarmId.followup(dateKey, PrayerType.fajr))),
+        isNot(contains(AlarmId.followup(dateKey, PrayerType.dhuhr))),
       );
     });
 
@@ -586,7 +659,7 @@ void main() {
       );
     });
 
-    test('shared handler logs all remaining linked Sunnahs on follow-up action', () async {
+    test('follow-up action logs only Sunnahs after the fard', () async {
       await save(baseSettings);
       final response = NotificationResponse(
         notificationResponseType:
@@ -595,7 +668,7 @@ void main() {
         payload: jsonEncode({
           'action': 'sunnah_followup',
           'dateKey': dateKey,
-          'prayer': PrayerType.fajr.dbKey,
+          'prayer': PrayerType.dhuhr.dbKey,
         }),
       );
 
@@ -608,14 +681,15 @@ void main() {
       );
 
       final entries = await sunnahRepo.getByDateKey(dateKey);
-      expect(entries.containsKey(SunnahType.fajrBefore), isTrue);
+      expect(entries.containsKey(SunnahType.dhuhrAfter), isTrue);
       expect(
-        entries[SunnahType.fajrBefore]?.rakahs,
-        SunnahType.fajrBefore.defaultRakahs,
+        entries[SunnahType.dhuhrAfter]?.rakahs,
+        SunnahType.dhuhrAfter.defaultRakahs,
       );
+      expect(entries.containsKey(SunnahType.dhuhrBefore), isFalse);
       expect(
         fake.cancelled,
-        contains(AlarmId.followup(dateKey, PrayerType.fajr)),
+        contains(AlarmId.followup(dateKey, PrayerType.dhuhr)),
       );
     });
 
@@ -654,7 +728,7 @@ void main() {
         payload: jsonEncode({
           'action': 'prayer_nag',
           'dateKey': dateKey,
-          'prayer': PrayerType.fajr.dbKey,
+          'prayer': PrayerType.dhuhr.dbKey,
         }),
       );
 
@@ -666,12 +740,12 @@ void main() {
         sunnahRepository: sunnahRepo,
       );
 
-      final entry = await prayerRepo.getEntry(dateKey, PrayerType.fajr);
+      final entry = await prayerRepo.getEntry(dateKey, PrayerType.dhuhr);
       expect(entry, isNotNull);
       expect(entry!.status, PrayerStatus.doneOnTime);
       expect(
         fake.shownSunnah,
-        contains(AlarmId.followup(dateKey, PrayerType.fajr)),
+        contains(AlarmId.followup(dateKey, PrayerType.dhuhr)),
       );
     });
   });

@@ -317,6 +317,10 @@ enum SunnahType {
 
   bool get isFlexible => maxRakahs > minRakahs;
 
+  /// True when this Sunnah must be performed before its linked fard prayer.
+  /// Once the fard is logged, reminding about it is too late.
+  bool get isBeforeFard => timing == SunnahTiming.beforeFard;
+
   String nameFor({bool isFriday = false}) =>
       isFriday && fridayNameAr != null ? fridayNameAr! : nameAr;
 
@@ -426,6 +430,41 @@ class SunnahCatalog {
         if (!completed.contains(type)) type,
     ];
   }
+
+  /// Unlogged Sunnahs that still need to be done before the fard. These belong
+  /// on the alarm screen, where the user can log them before pressing "prayed".
+  static List<SunnahType> remainingBeforeFardForPrayer(
+    PrayerType prayer,
+    AppSettings settings, {
+    required bool isFriday,
+    required Set<SunnahType> completed,
+  }) => [
+    for (final type in remainingLinkedForPrayer(
+      prayer,
+      settings,
+      isFriday: isFriday,
+      completed: completed,
+    ))
+      if (type.isBeforeFard) type,
+  ];
+
+  /// Unlogged Sunnahs still relevant after the fard was completed. Before-fard
+  /// Sunnahs are excluded on purpose: after completion it is too late to do
+  /// them, so they must not appear in the follow-up reminder.
+  static List<SunnahType> remainingAfterFardForPrayer(
+    PrayerType prayer,
+    AppSettings settings, {
+    required bool isFriday,
+    required Set<SunnahType> completed,
+  }) => [
+    for (final type in remainingLinkedForPrayer(
+      prayer,
+      settings,
+      isFriday: isFriday,
+      completed: completed,
+    ))
+      if (!type.isBeforeFard) type,
+  ];
 
   /// Short Arabic clause such as `لا تنسَ: سنة الفجر القبلية`.
   static String formatLinkedHint(
