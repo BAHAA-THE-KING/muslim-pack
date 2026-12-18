@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 
 import '../core/constants/arabic_strings.dart';
+import '../domain/models/day_timespan.dart';
 import '../domain/models/enums.dart';
 import '../providers/app_providers.dart';
 import 'prayer_time_service.dart';
@@ -78,6 +79,12 @@ class PrayerWidgetService {
       });
     }
 
+    final span = DayTimespanResolver.resolve(
+      now: now,
+      today: state.times,
+      yesterday: state.yesterdayTimes,
+    );
+
     return {
       'dateKey': state.dateKey,
       'generatedAt': now.millisecondsSinceEpoch,
@@ -87,6 +94,11 @@ class PrayerWidgetService {
       'nextName': nextName,
       'nextStartMillis': startMs,
       'nextEndMillis': endMs,
+      // Hero-scene settings mirrored from the homepage card.
+      'sceneStyle': state.settings.heroSceneStyle.dbKey,
+      'sceneAnimated': state.settings.heroSceneAnimated,
+      'timespan': span.timespan.name,
+      'timespanProgress': span.progress,
     };
   }
 
