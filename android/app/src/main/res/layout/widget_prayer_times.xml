@@ -55,16 +55,23 @@
             android:layout_width="match_parent"
             android:layout_height="4dp"
             android:layout_marginTop="4dp"
-            android:layout_marginBottom="6dp"
             android:max="1000"
             android:progress="0"
             android:progressTint="#FFFFFFFF"
             android:progressBackgroundTint="#55FFFFFF" />
 
-        <LinearLayout
+        <!-- Empty space above the cards. When the widget is tall this fills the
+             top rows; when it is only one row tall this collapses to 0. -->
+        <Space
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1"
+            android:layout_weight="1" />
+
+        <!-- Prayer cards pinned to the bottom row. -->
+        <LinearLayout
+            android:id="@+id/widget_cards_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
             android:baselineAligned="false"
             android:gravity="center"
             android:layoutDirection="rtl"

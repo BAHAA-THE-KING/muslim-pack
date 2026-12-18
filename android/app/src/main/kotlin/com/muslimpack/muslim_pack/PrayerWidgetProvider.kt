@@ -310,10 +310,11 @@ class PrayerWidgetProvider : AppWidgetProvider() {
             val snapshot = currentSnapshot(context) ?: return 60_000L
             val style = snapshot.optString(KEY_SCENE_STYLE, "retro_pixel")
             val animated = snapshot.optBoolean(KEY_SCENE_ANIMATED, true)
-            // "Movement" approximation for a RemoteViews widget: redraw the scene
-            // bitmap on a short tick when animation is enabled. Minimal gradient has
-            // no moving objects, so it only needs the minute countdown tick.
-            return if (animated && style != "minimal_gradient") 15_000L else 60_000L
+            // RemoteViews cannot run Flutter's AnimationController. We redraw the
+            // same scene math with a phase derived from wall-clock (4500ms period,
+            // identical to the app). Animated styles tick more often so movement is
+            // visible; minimal gradient is static and only needs the minute tick.
+            return if (animated && style != "minimal_gradient") 8_000L else 60_000L
         }
 
         fun scheduleTick(context: Context) {

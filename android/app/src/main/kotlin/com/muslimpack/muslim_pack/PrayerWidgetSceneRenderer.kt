@@ -6,19 +6,23 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
+import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * Draws a small bitmap scene that mirrors the app's hero-card styles.
+ * Pixel-faithful port of the app's hero scene painters for Android RemoteViews.
  *
- * RemoteViews cannot run Flutter animations, so "movement" is represented as a
- * time-based phase: when animation is enabled we pick a frame from the current
- * minute/second and redraw on the widget refresh tick.
+ * Flutter drives animation with an AnimationController(duration: 4500ms) that
+ * repeats and exposes `value` in [0,1). We mirror that by deriving the same
+ * phase from wall-clock time so the widget animates without a Flutter engine.
  */
 object PrayerWidgetSceneRenderer {
     enum class Style { RETRO_PIXEL, SMOOTH_VECTOR, MINIMAL_GRADIENT }
@@ -34,8 +38,16 @@ object PrayerWidgetSceneRenderer {
         val star: Int,
         val silhouette: Int,
         val window: Int,
+        val foreground: Int,
         val scrim: Int,
     )
+
+    private const val PHASE_PERIOD_MS = 4500L
+
+    fun phaseFor(nowMillis: Long, animated: Boolean): Float {
+        if (!animated) return 0f
+        return ((nowMillis % PHASE_PERIOD_MS).toFloat() / PHASE_PERIOD_MS.toFloat())
+    }
 
     fun render(
         width: Int,
@@ -54,22 +66,14 @@ object PrayerWidgetSceneRenderer {
         val span = parseSpan(timespanKey)
         val palette = paletteFor(span)
         val p = progress.coerceIn(0f, 1f)
-        // A gentle phase that changes over time when animation is enabled.
-        val phase = if (animated && style != Style.MINIMAL_GRADIENT) {
-            ((nowMillis / 1000L) % 120L).toFloat() / 120f
-        } else {
-            0.25f
-        }
+        val phase = phaseFor(nowMillis, animated && style != Style.MINIMAL_GRADIENT)
 
         drawSky(canvas, w.toFloat(), h.toFloat(), palette)
 
         when (style) {
-            Style.MINIMAL_GRADIENT -> {
-                // No scene objects, just the gradient like the app's minimal style.
-            }
-
-            Style.RETRO_PIXEL -> drawPixelScene(canvas, w, h, palette, span, p, phase, animated)
-            Style.SMOOTH_VECTOR -> drawVectorScene(canvas, w, h, palette, span, p, phase, animated)
+            Style.MINIMAL_GRADIENT -> Unit
+            Style.RETRO_PIXEL -> drawRetroPixel(canvas, w.toFloat(), h.toFloat(), span, p, phase, palette)
+            Style.SMOOTH_VECTOR -> drawSmoothVector(canvas, w.toFloat(), h.toFloat(), span, p, phase, palette)
         }
 
         drawScrim(canvas, w.toFloat(), h.toFloat(), palette.scrim)
@@ -93,76 +97,73 @@ object PrayerWidgetSceneRenderer {
         else -> Span.PRE_DAWN
     }
 
+    private fun isNight(span: Span): Boolean =
+        span == Span.PRE_DAWN || span == Span.NIGHT || span == Span.LATE_NIGHT
+
+    // Palette values ported from hero_scene_palettes.dart.
     private fun paletteFor(span: Span): Palette = when (span) {
         Span.PRE_DAWN -> Palette(
-            intArrayOf(Color.parseColor("#0B1026"), Color.parseColor("#16213E"), Color.parseColor("#1E3A5F")),
-            Color.parseColor("#FDE68A"), Color.parseColor("#E2E8F0"),
-            Color.parseColor("#334155"), Color.WHITE, Color.parseColor("#060913"),
-            Color.parseColor("#FBBF24"), argb(0.30f, 0, 0, 0),
+            intArrayOf(c("#0B1026"), c("#16213E"), c("#1E3A5F")),
+            c("#FDE68A"), c("#E2E8F0"), c("#334155"), Color.WHITE, c("#060913"),
+            c("#FBBF24"), Color.WHITE, argb(0.30f, 0, 0, 0),
         )
 
         Span.SUNRISE -> Palette(
-            intArrayOf(Color.parseColor("#FDE68A"), Color.parseColor("#F59E0B"), Color.parseColor("#FB7185")),
-            Color.parseColor("#FFF7ED"), Color.parseColor("#E2E8F0"),
-            argb(0.65f, 255, 255, 255), Color.WHITE, Color.parseColor("#7C2D12"),
-            Color.parseColor("#FDE68A"), argb(0.28f, 255, 255, 255),
+            intArrayOf(c("#FDE68A"), c("#F59E0B"), c("#FB7185")),
+            c("#FFF7ED"), c("#E2E8F0"), argb(0.65f, 255, 255, 255), Color.WHITE,
+            c("#7C2D12"), c("#FDE68A"), c("#3B1F0B"), argb(0.26f, 255, 255, 255),
         )
 
         Span.MORNING_DUHA -> Palette(
-            intArrayOf(Color.parseColor("#BAE6FD"), Color.parseColor("#7DD3FC"), Color.parseColor("#FDE68A")),
-            Color.parseColor("#FFFBEB"), Color.parseColor("#E2E8F0"),
-            argb(0.80f, 255, 255, 255), Color.WHITE, Color.parseColor("#0E7490"),
-            Color.parseColor("#FDE68A"), argb(0.22f, 255, 255, 255),
+            intArrayOf(c("#BAE6FD"), c("#7DD3FC"), c("#FDE68A")),
+            c("#FFFBEB"), c("#E2E8F0"), argb(0.80f, 255, 255, 255), Color.WHITE,
+            c("#0E7490"), c("#FDE68A"), c("#0C4A6E"), argb(0.24f, 255, 255, 255),
         )
 
         Span.MIDDAY -> Palette(
-            intArrayOf(Color.parseColor("#38BDF8"), Color.parseColor("#0EA5E9"), Color.parseColor("#E0F2FE")),
-            Color.parseColor("#FFFBEB"), Color.parseColor("#E2E8F0"),
-            argb(0.90f, 255, 255, 255), Color.WHITE, Color.parseColor("#075985"),
-            Color.parseColor("#FDE68A"), argb(0.20f, 255, 255, 255),
+            intArrayOf(c("#38BDF8"), c("#0EA5E9"), c("#E0F2FE")),
+            c("#FFFBEB"), c("#E2E8F0"), argb(0.90f, 255, 255, 255), Color.WHITE,
+            c("#075985"), c("#FDE68A"), c("#082F49"), argb(0.20f, 255, 255, 255),
         )
 
         Span.AFTERNOON -> Palette(
-            intArrayOf(Color.parseColor("#FCD34D"), Color.parseColor("#F59E0B"), Color.parseColor("#B45309")),
-            Color.parseColor("#FFF7ED"), Color.parseColor("#E2E8F0"),
-            argb(0.55f, 255, 255, 255), Color.WHITE, Color.parseColor("#78350F"),
-            Color.parseColor("#FDE68A"), argb(0.24f, 255, 255, 255),
+            intArrayOf(c("#FCD34D"), c("#F59E0B"), c("#B45309")),
+            c("#FFF7ED"), c("#E2E8F0"), argb(0.55f, 255, 255, 255), Color.WHITE,
+            c("#78350F"), c("#FDE68A"), c("#431407"), argb(0.24f, 255, 255, 255),
         )
 
         Span.SUNSET -> Palette(
-            intArrayOf(Color.parseColor("#FB7185"), Color.parseColor("#7C3AED"), Color.parseColor("#1E1B4B")),
-            Color.parseColor("#FDBA74"), Color.parseColor("#E2E8F0"),
-            argb(0.45f, 255, 255, 255), Color.WHITE, Color.parseColor("#1E1B4B"),
-            Color.parseColor("#FBBF24"), argb(0.28f, 0, 0, 0),
+            intArrayOf(c("#FB7185"), c("#7C3AED"), c("#1E1B4B")),
+            c("#FDBA74"), c("#E2E8F0"), argb(0.45f, 255, 255, 255), Color.WHITE,
+            c("#1E1B4B"), c("#FBBF24"), Color.WHITE, argb(0.28f, 0, 0, 0),
         )
 
         Span.NIGHT -> Palette(
-            intArrayOf(Color.parseColor("#1E1B4B"), Color.parseColor("#0F172A"), Color.parseColor("#020617")),
-            Color.parseColor("#FDE68A"), Color.parseColor("#E2E8F0"),
-            Color.parseColor("#1F2937"), Color.WHITE, Color.parseColor("#020617"),
-            Color.parseColor("#FBBF24"), argb(0.30f, 0, 0, 0),
+            intArrayOf(c("#1E1B4B"), c("#0F172A"), c("#020617")),
+            c("#FDE68A"), c("#E2E8F0"), c("#1F2937"), Color.WHITE, c("#020617"),
+            c("#FBBF24"), Color.WHITE, argb(0.30f, 0, 0, 0),
         )
 
         Span.LATE_NIGHT -> Palette(
-            intArrayOf(Color.parseColor("#020617"), Color.parseColor("#0F172A"), Color.parseColor("#111827")),
-            Color.parseColor("#FDE68A"), Color.parseColor("#CBD5E1"),
-            Color.parseColor("#1F2937"), Color.WHITE, Color.parseColor("#000000"),
-            Color.parseColor("#F59E0B"), argb(0.34f, 0, 0, 0),
+            intArrayOf(c("#020617"), c("#0F172A"), c("#111827")),
+            c("#FDE68A"), c("#CBD5E1"), c("#1F2937"), Color.WHITE, c("#000000"),
+            c("#F59E0B"), Color.WHITE, argb(0.34f, 0, 0, 0),
         )
     }
 
     private fun drawSky(canvas: Canvas, w: Float, h: Float, palette: Palette) {
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val paint = Paint().apply {
             shader = LinearGradient(0f, 0f, 0f, h, palette.sky, null, Shader.TileMode.CLAMP)
         }
         canvas.drawRect(0f, 0f, w, h, paint)
     }
 
-    private fun drawScrim(canvas: Canvas, w: Float, h: Float, color: Int) {
+    private fun drawScrim(canvas: Canvas, w: Float, h: Float, scrim: Int) {
+        val top = withAlphaFactor(scrim, 0.55f)
         val paint = Paint().apply {
             shader = LinearGradient(
                 0f, 0f, 0f, h,
-                intArrayOf(adjustAlpha(color, 0.55f), color),
+                intArrayOf(top, scrim),
                 null,
                 Shader.TileMode.CLAMP,
             )
@@ -170,216 +171,481 @@ object PrayerWidgetSceneRenderer {
         canvas.drawRect(0f, 0f, w, h, paint)
     }
 
-    private fun drawPixelScene(
+    // ---------------------------------------------------------------------
+    // Retro pixel scene (port of retro_pixel_scene_painter.dart)
+    // ---------------------------------------------------------------------
+
+    private fun drawRetroPixel(
         canvas: Canvas,
-        w: Int,
-        h: Int,
-        palette: Palette,
+        w: Float,
+        h: Float,
         span: Span,
         progress: Float,
         phase: Float,
-        animated: Boolean,
+        palette: Palette,
     ) {
-        val px = max(6f, w / 72f)
-        fun snap(v: Float): Float = (kotlin.math.floor(v / px) * px)
-        val groundY = snap(h * 0.78f)
+        val cols = 72
+        val rows = 40
+        val cellW = w / cols
+        val cellH = h / rows
+        val quant = floor(phase * 24f).toInt()
+        val night = isNight(span)
 
-        // Stars / clouds
-        if (span == Span.NIGHT || span == Span.LATE_NIGHT || span == Span.PRE_DAWN) {
-            val starPaint = Paint().apply { color = palette.star }
-            val twinkle = if (animated) (0.4f + 0.6f * ((sin(phase * Math.PI * 2).toFloat() + 1f) / 2f)) else 0.8f
-            for (i in 0 until 18) {
-                val sx = snap((w * ((i * 37 % 100) / 100f)))
-                val sy = snap((h * ((i * 19 % 45) / 100f)))
-                starPaint.alpha = ((120 + (i * 17 % 120)) * twinkle).toInt().coerceIn(40, 255)
-                canvas.drawRect(sx, sy, sx + px, sy + px, starPaint)
+        fun px(x: Double, y: Double, pw: Double, ph: Double, color: Int) {
+            val left = floor((x * cellW).toDouble()).toFloat()
+            val top = floor((y * cellH).toDouble()).toFloat()
+            val right = ceilToDouble(((x + pw) * cellW).toFloat()).toFloat()
+            val bottom = ceilToDouble(((y + ph) * cellH).toFloat()).toFloat()
+            val paint = Paint().apply {
+                this.color = color
+                isAntiAlias = false
+                style = Paint.Style.FILL
             }
-            drawPixelMoon(canvas, snap(w * 0.78f), snap(h * 0.16f), px, palette, phase, animated)
+            canvas.drawRect(left, top, right, bottom, paint)
+        }
+
+        // Sky gradient already drawn.
+
+        // Chunky dithering bands.
+        val dither = withAlpha(palette.sky[0], 0.06f)
+        var y = 0
+        while (y < (rows * 0.6).toInt()) {
+            var x = 0
+            while (x < cols) {
+                if ((x + y + quant) % 4 == 0) {
+                    px(x.toDouble(), y.toDouble(), 1.0, 1.0, dither)
+                }
+                x += 2
+            }
+            y += 2
+        }
+
+        // Celestial body along a stepped arc.
+        val bodyX = (4.0 + progress * (cols - 12))
+        val bodyY = (22.0 - sin(progress * PI).toFloat() * 15.0)
+        if (night) {
+            drawPixelMoon(::px, bodyX, bodyY, quant, palette)
         } else {
-            drawPixelCloud(canvas, snap(w * (0.08f + phase * 0.18f)), snap(h * 0.18f), px, palette.cloud)
-            drawPixelCloud(canvas, snap(w * (0.58f + phase * 0.10f)), snap(h * 0.30f), px, adjustAlpha(palette.cloud, 0.8f))
-            drawPixelSun(canvas, w, h, px, palette, span, progress, phase, animated)
+            drawPixelSun(::px, bodyX, bodyY, quant, palette)
         }
 
-        // Ground / silhouette skyline
-        val gPaint = Paint().apply { color = palette.silhouette }
-        canvas.drawRect(0f, groundY, w.toFloat(), h.toFloat(), gPaint)
-        val blockW = px * 4
-        var x = 0f
-        var i = 0
-        while (x < w + blockW) {
-            val bh = px * (3 + (i * 5 % 7))
-            canvas.drawRect(x, groundY - bh, x + blockW - px, groundY, gPaint)
-            // windows
-            val win = Paint().apply { color = palette.window }
-            if (span == Span.NIGHT || span == Span.LATE_NIGHT || span == Span.SUNSET || span == Span.PRE_DAWN) {
-                val wy = groundY - bh + px * 1.5f
-                if (wy < groundY - px) canvas.drawRect(x + px, wy, x + px * 2, wy + px, win)
+        // Stars.
+        if (night) {
+            for (i in 0 until 22) {
+                val sx = ((i * 37) % 70) + 1.0
+                val sy = ((i * 13) % 18) + 1.0
+                val bright = (quant + i * 5) % 4 == 0
+                px(sx, sy, 1.0, 1.0, withAlpha(palette.star, if (bright) 0.95f else 0.45f))
+                if (bright && i % 3 == 0) {
+                    val dim = withAlpha(palette.star, 0.55f)
+                    px(sx - 1, sy, 1.0, 1.0, dim)
+                    px(sx + 1, sy, 1.0, 1.0, dim)
+                    px(sx, sy - 1, 1.0, 1.0, dim)
+                    px(sx, sy + 1, 1.0, 1.0, dim)
+                }
             }
-            x += blockW
-            i++
         }
 
-        // Mosque dome silhouette
-        val domePaint = Paint().apply { color = palette.silhouette }
-        val cx = w * 0.52f
-        val domeR = px * 5
-        canvas.drawRect(cx - domeR, groundY - px * 5, cx + domeR, groundY, domePaint)
-        canvas.drawCircle(cx, groundY - px * 5, domeR, domePaint)
-        canvas.drawRect(cx - px * 0.5f, groundY - px * 9, cx + px * 0.5f, groundY - px * 6, domePaint)
-        canvas.drawCircle(cx, groundY - px * 9.2f, px * 0.8f, domePaint)
+        // Drifting pixel clouds.
+        if (!night) {
+            for (i in 0 until 3) {
+                val drift = ((quant * 0.8f) + i * 26f) % 96f
+                val cx = drift - 14f
+                val cy = 4.0 + i * 3.0
+                px(cx.toDouble(), cy + 1.0, 10.0, 2.0, palette.cloud)
+                px(cx + 2.0, cy, 12.0, 2.0, palette.cloud)
+                px(cx + 4.0, cy + 2.0, 8.0, 1.0, withAlpha(palette.cloud, 0.75f))
+            }
+        }
+
+        // Gliding pixel birds.
+        if (span == Span.SUNRISE || span == Span.AFTERNOON) {
+            for (i in 0 until 2) {
+                val bx = 16.0 + i * 14 + (quant % 3)
+                val by = 8.0 + i * 2
+                val bird = withAlpha(palette.silhouette, 0.9f)
+                px(bx, by + 1.0, 1.0, 1.0, bird)
+                px(bx + 1.0, by, 1.0, 1.0, bird)
+                px(bx + 2.0, by + 1.0, 1.0, 1.0, bird)
+            }
+        }
+
+        // Shooting star on late nights.
+        if (span == Span.LATE_NIGHT) {
+            val cycle = quant % 24
+            if (cycle in 17..20) {
+                val offset = (cycle - 17).toDouble()
+                for (i in 0 until 4) {
+                    px(
+                        52.0 + i + offset,
+                        4.0 + i,
+                        1.0,
+                        1.0,
+                        withAlpha(palette.star, 0.9f - i * 0.15f),
+                    )
+                }
+            }
+        }
+
+        drawPixelMosque(::px, quant, span, palette)
     }
 
     private fun drawPixelSun(
-        canvas: Canvas, w: Int, h: Int, px: Float, palette: Palette,
-        span: Span, progress: Float, phase: Float, animated: Boolean,
+        px: (Double, Double, Double, Double, Int) -> Unit,
+        cx: Double,
+        cy: Double,
+        quant: Int,
+        palette: Palette,
     ) {
-        val paint = Paint().apply { color = palette.sun }
-        val bob = if (animated) (sin(phase * Math.PI * 2).toFloat() * px * 0.8f) else 0f
-        val yBase = when (span) {
-            Span.SUNRISE -> h * (0.52f - progress * 0.18f)
-            Span.SUNSET -> h * (0.30f + progress * 0.22f)
-            Span.MORNING_DUHA -> h * 0.28f
-            Span.AFTERNOON -> h * 0.34f
-            else -> h * 0.18f
+        val radius = 3
+        for (yy in -radius..radius) {
+            for (xx in -radius..radius) {
+                if (xx * xx + yy * yy <= radius * radius + 1) {
+                    px(cx + xx, cy + yy, 1.0, 1.0, palette.sun)
+                }
+            }
         }
-        val x = when (span) {
-            Span.SUNRISE -> w * 0.72f
-            Span.SUNSET -> w * 0.28f
-            Span.AFTERNOON -> w * 0.68f
-            else -> w * 0.78f
+        val ray = withAlpha(palette.sun, 0.85f)
+        val long = quant % 2 == 0
+        val extent = if (long) 5 else 4
+        for (i in 1..extent) {
+            px(cx + i, cy, 1.0, 1.0, ray)
+            px(cx - i, cy, 1.0, 1.0, ray)
+            px(cx, cy + i, 1.0, 1.0, ray)
+            px(cx, cy - i, 1.0, 1.0, ray)
         }
-        val r = px * 2.5f
-        canvas.drawRect(x - r, yBase - r + bob, x + r, yBase + r + bob, paint)
+        if (long) {
+            px(cx + 3, cy + 3, 1.0, 1.0, ray)
+            px(cx - 3, cy + 3, 1.0, 1.0, ray)
+            px(cx + 3, cy - 3, 1.0, 1.0, ray)
+            px(cx - 3, cy - 3, 1.0, 1.0, ray)
+        }
     }
 
     private fun drawPixelMoon(
-        canvas: Canvas, x: Float, y: Float, px: Float, palette: Palette, phase: Float, animated: Boolean,
-    ) {
-        val paint = Paint().apply { color = palette.moon }
-        val bob = if (animated) (cos(phase * Math.PI * 2).toFloat() * px * 0.5f) else 0f
-        val yy = y + bob
-        val r = px * 2
-        canvas.drawRect(x - r, yy - r, x + r, yy + r, paint)
-        val cut = Paint().apply { color = palette.sky[1] }
-        canvas.drawRect(x - r + px, yy - r - px * 0.2f, x + r + px, yy + r - px * 0.2f, cut)
-    }
-
-    private fun drawPixelCloud(canvas: Canvas, x: Float, y: Float, px: Float, color: Int) {
-        val p = Paint().apply { this.color = color }
-        canvas.drawRect(x, y, x + px * 6, y + px * 2, p)
-        canvas.drawRect(x + px, y - px, x + px * 3, y, p)
-        canvas.drawRect(x + px * 3, y - px * 1.5f, x + px * 5, y, p)
-    }
-
-    private fun drawVectorScene(
-        canvas: Canvas,
-        w: Int,
-        h: Int,
+        px: (Double, Double, Double, Double, Int) -> Unit,
+        cx: Double,
+        cy: Double,
+        quant: Int,
         palette: Palette,
+    ) {
+        val radius = 3
+        for (yy in -radius..radius) {
+            for (xx in -radius..radius) {
+                if (xx * xx + yy * yy <= radius * radius + 1) {
+                    px(cx + xx, cy + yy, 1.0, 1.0, palette.moon)
+                }
+            }
+        }
+        // Bite out the crescent with the top sky colour.
+        for (yy in -radius..radius) {
+            for (xx in -radius..radius) {
+                val dx = xx - 1.6
+                if (dx * dx + yy * yy <= (radius - 1.2) * (radius - 1.2)) {
+                    px(cx + xx, cy + yy, 1.0, 1.0, palette.sky[0])
+                }
+            }
+        }
+        if (quant % 3 == 0) {
+            px(cx + 4, cy - 2, 1.0, 1.0, palette.star)
+            px(cx + 5, cy - 2, 1.0, 1.0, withAlpha(palette.star, 0.6f))
+        }
+    }
+
+    private fun drawPixelMosque(
+        px: (Double, Double, Double, Double, Int) -> Unit,
+        quant: Int,
+        span: Span,
+        palette: Palette,
+    ) {
+        val silhouette = palette.silhouette
+        // Horizon ground.
+        px(0.0, 33.0, 72.0, 7.0, silhouette)
+        // Main prayer hall.
+        px(25.0, 34.0, 22.0, 6.0, silhouette)
+        // Central dome.
+        px(31.0, 32.0, 10.0, 2.0, silhouette)
+        px(33.0, 31.0, 6.0, 1.0, silhouette)
+        px(35.0, 30.0, 2.0, 1.0, silhouette)
+        // Crescent finial.
+        px(35.5, 29.0, 1.0, 1.0, palette.window)
+        px(36.5, 28.0, 1.0, 1.0, palette.window)
+        // Twin minarets.
+        for (x in doubleArrayOf(21.0, 49.0)) {
+            px(x, 27.0, 2.0, 13.0, silhouette)
+            px(x + 0.5, 26.0, 1.0, 1.0, silhouette)
+            px(x + 0.5, 25.0, 1.0, 1.0, silhouette)
+            px(x + 0.5, 24.0, 1.0, 1.0, palette.window)
+        }
+        // Side low hills.
+        px(2.0, 35.0, 18.0, 5.0, withAlpha(silhouette, 0.9f))
+        px(52.0, 35.0, 18.0, 5.0, withAlpha(silhouette, 0.9f))
+
+        val showWindows = span == Span.SUNSET || span == Span.NIGHT ||
+            span == Span.LATE_NIGHT || span == Span.PRE_DAWN
+        if (showWindows) {
+            for (i in 0 until 5) {
+                val flicker = (quant + i * 3) % 6 == 0
+                val color = withAlpha(palette.window, if (flicker) 1f else 0.65f)
+                px(27.0 + i * 4, 36.0, 1.0, 2.0, color)
+                if (i % 2 == 0) {
+                    px(27.0 + i * 4, 39.0, 1.0, 1.0, withAlpha(color, 0.5f))
+                }
+            }
+            // Dome lantern.
+            px(35.5, 33.0, 1.0, 1.0, palette.window)
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Smooth vector scene (port of smooth_vector_scene_painter.dart)
+    // ---------------------------------------------------------------------
+
+    private fun drawSmoothVector(
+        canvas: Canvas,
+        w: Float,
+        h: Float,
         span: Span,
         progress: Float,
         phase: Float,
-        animated: Boolean,
+        palette: Palette,
     ) {
-        val wf = w.toFloat()
-        val hf = h.toFloat()
-        val bob = if (animated) (sin(phase * Math.PI * 2).toFloat() * hf * 0.015f) else 0f
-        val drift = if (animated) (phase * wf * 0.12f) else 0f
+        val night = isNight(span)
+        val bodyCenterX = w * (0.12f + progress * 0.76f)
+        val bodyCenterY = h * (0.52f - sin(progress * PI).toFloat() * 0.38f)
+        val bodyColor = if (night) palette.moon else palette.sun
 
-        if (span == Span.NIGHT || span == Span.LATE_NIGHT || span == Span.PRE_DAWN) {
-            val starPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.star }
-            for (i in 0 until 22) {
-                val sx = wf * ((i * 37 % 100) / 100f)
-                val sy = hf * ((i * 19 % 45) / 100f)
-                starPaint.alpha = (90 + (i * 23 % 140))
-                canvas.drawCircle(sx, sy, max(1.5f, wf * 0.0035f), starPaint)
-            }
-            val moonPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.moon }
-            val mx = wf * 0.78f
-            val my = hf * 0.24f + bob
-            canvas.drawCircle(mx, my, hf * 0.11f, moonPaint)
-            val cut = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.sky[1] }
-            canvas.drawCircle(mx + hf * 0.05f, my - hf * 0.02f, hf * 0.095f, cut)
-        } else {
-            val cloudPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.cloud }
-            drawCloud(canvas, wf * 0.10f + drift, hf * 0.22f + bob, wf * 0.12f, cloudPaint)
-            drawCloud(canvas, wf * 0.58f + drift * 0.6f, hf * 0.34f - bob, wf * 0.10f, cloudPaint)
-
-            val sunPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.sun }
-            val (sx, sy) = sunPosition(span, progress, wf, hf)
-            canvas.drawCircle(sx, sy + bob, hf * 0.11f, sunPaint)
-            sunPaint.alpha = 55
-            canvas.drawCircle(sx, sy + bob, hf * 0.16f, sunPaint)
-        }
-
-        // Hills / ground
-        val hillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.silhouette }
-        val path = Path().apply {
-            moveTo(0f, hf)
-            lineTo(0f, hf * 0.78f)
-            quadTo(wf * 0.20f, hf * 0.62f, wf * 0.42f, hf * 0.76f)
-            quadTo(wf * 0.62f, hf * 0.58f, wf * 0.82f, hf * 0.74f)
-            quadTo(wf * 0.92f, hf * 0.80f, wf, hf * 0.72f)
-            lineTo(wf, hf)
-            close()
-        }
-        canvas.drawPath(path, hillPaint)
-
-        // Mosque silhouette
-        drawMosque(canvas, wf * 0.52f, hf * 0.78f, hf * 0.24f, palette.silhouette, palette.window, span)
-    }
-
-    private fun sunPosition(span: Span, progress: Float, w: Float, h: Float): Pair<Float, Float> {
-        return when (span) {
-            Span.SUNRISE -> Pair(w * 0.74f, h * (0.56f - progress * 0.20f))
-            Span.SUNSET -> Pair(w * 0.26f, h * (0.34f + progress * 0.20f))
-            Span.MORNING_DUHA -> Pair(w * 0.72f, h * 0.28f)
-            Span.AFTERNOON -> Pair(w * 0.64f, h * 0.34f)
-            else -> Pair(w * 0.78f, h * 0.20f)
-        }
-    }
-
-    private fun drawCloud(canvas: Canvas, cx: Float, cy: Float, r: Float, paint: Paint) {
-        canvas.drawOval(RectF(cx - r, cy - r * 0.45f, cx + r, cy + r * 0.45f), paint)
-        canvas.drawCircle(cx - r * 0.45f, cy - r * 0.10f, r * 0.38f, paint)
-        canvas.drawCircle(cx, cy - r * 0.25f, r * 0.45f, paint)
-        canvas.drawCircle(cx + r * 0.45f, cy - r * 0.08f, r * 0.34f, paint)
-    }
-
-    private fun drawMosque(
-        canvas: Canvas,
-        cx: Float,
-        baseY: Float,
-        size: Float,
-        color: Int,
-        windowColor: Int,
-        span: Span,
-    ) {
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
-        val bodyW = size * 0.75f
-        val bodyH = size * 0.45f
-        canvas.drawRect(cx - bodyW / 2, baseY - bodyH, cx + bodyW / 2, baseY, paint)
-        canvas.drawCircle(cx, baseY - bodyH, bodyW * 0.32f, paint)
-        // minaret
-        canvas.drawRect(cx + bodyW * 0.45f, baseY - size * 0.95f, cx + bodyW * 0.62f, baseY, paint)
-        canvas.drawCircle(cx + bodyW * 0.535f, baseY - size * 1.0f, size * 0.05f, paint)
-        // window glow at night/sunset
-        if (span == Span.NIGHT || span == Span.LATE_NIGHT || span == Span.SUNSET || span == Span.PRE_DAWN) {
-            val wp = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = windowColor }
-            canvas.drawRoundRect(
-                RectF(cx - size * 0.07f, baseY - bodyH * 0.55f, cx + size * 0.07f, baseY - bodyH * 0.10f),
-                size * 0.04f, size * 0.04f, wp,
+        // Soft radial halo.
+        val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                bodyCenterX, bodyCenterY, 74f,
+                intArrayOf(withAlpha(bodyColor, 0.45f), withAlpha(bodyColor, 0.0f)),
+                floatArrayOf(0f, 1f),
+                Shader.TileMode.CLAMP,
             )
         }
+        canvas.drawCircle(bodyCenterX, bodyCenterY, 74f, haloPaint)
+
+        if (night) {
+            drawSmoothMoon(canvas, bodyCenterX, bodyCenterY, palette)
+            drawSmoothStars(canvas, w, h, phase, palette)
+        } else {
+            drawSmoothSun(canvas, bodyCenterX, bodyCenterY, bodyColor, phase)
+        }
+
+        drawSmoothClouds(canvas, w, h, phase, night, palette)
+        drawSmoothHills(canvas, w, h, palette)
+        drawSmoothMosque(canvas, w, h, span, phase, palette)
     }
 
-    private fun argb(alpha: Float, r: Int, g: Int, b: Int): Int {
-        return Color.argb((alpha.coerceIn(0f, 1f) * 255).toInt(), r, g, b)
+    private fun drawSmoothSun(canvas: Canvas, cx: Float, cy: Float, color: Int, phase: Float) {
+        val rayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = withAlpha(color, 0.55f)
+            strokeWidth = 2.2f
+            strokeCap = Paint.Cap.ROUND
+            style = Paint.Style.STROKE
+        }
+        for (i in 0 until 8) {
+            val angle = (i * PI / 4.0 + phase * PI * 0.4).toFloat()
+            val startX = cx + cos(angle) * 28f
+            val startY = cy + sin(angle) * 28f
+            val endX = cx + cos(angle) * 38f
+            val endY = cy + sin(angle) * 38f
+            canvas.drawLine(startX, startY, endX, endY, rayPaint)
+        }
+        canvas.drawCircle(cx, cy, 19f, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color })
+        canvas.drawCircle(
+            cx, cy, 19f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 2f
+                this.color = withAlpha(Color.WHITE, 0.35f)
+            },
+        )
     }
 
-    private fun adjustAlpha(color: Int, factor: Float): Int {
-        val a = ((Color.alpha(color) * factor).toInt()).coerceIn(0, 255)
+    private fun drawSmoothMoon(canvas: Canvas, cx: Float, cy: Float, palette: Palette) {
+        val radius = 18f
+        val moon = Path().apply { addOval(RectF(cx - radius, cy - radius, cx + radius, cy + radius), Path.Direction.CW) }
+        val biteCx = cx + radius * 0.62f
+        val biteCy = cy - radius * 0.18f
+        val biteR = radius * 0.92f
+        val bite = Path().apply { addOval(RectF(biteCx - biteR, biteCy - biteR, biteCx + biteR, biteCy + biteR), Path.Direction.CW) }
+        val crescent = Path()
+        crescent.op(moon, bite, Path.Op.DIFFERENCE)
+        canvas.drawPath(crescent, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.moon })
+        canvas.drawCircle(
+            cx - radius * 0.35f,
+            cy - radius * 0.25f,
+            3f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(palette.star, 0.9f) },
+        )
+    }
+
+    private fun drawSmoothStars(canvas: Canvas, w: Float, h: Float, phase: Float, palette: Palette) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        for (i in 0 until 20) {
+            val x = ((i * 37) % 97) / 97f * w
+            val y = ((i * 23) % 55) / 100f * h
+            val twinkle = 0.35f + 0.55f * (0.5f + 0.5f * sin(phase * PI.toFloat() * 2f + i * 0.9f))
+            paint.color = withAlpha(palette.star, twinkle)
+            canvas.drawCircle(x, y, if (i % 4 == 0) 1.7f else 1.0f, paint)
+        }
+    }
+
+    private fun drawSmoothClouds(
+        canvas: Canvas,
+        w: Float,
+        h: Float,
+        phase: Float,
+        night: Boolean,
+        palette: Palette,
+    ) {
+        if (night) return
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.cloud }
+        for (i in 0 until 3) {
+            val drift = (((phase + i * 0.33f) % 1.3f) - 0.15f)
+            val cx = w * drift
+            val cy = h * (0.16f + i * 0.10f)
+            val scale = 0.7f + i * 0.12f
+            val rr = RectF(cx - 37f * scale, cy - 10f * scale, cx + 37f * scale, cy + 10f * scale)
+            canvas.drawRoundRect(rr, 12f * scale, 12f * scale, paint)
+            canvas.drawCircle(cx - 18f * scale, cy, 13f * scale, paint)
+            canvas.drawCircle(cx + 20f * scale, cy, 15f * scale, paint)
+        }
+    }
+
+    private fun drawSmoothHills(canvas: Canvas, w: Float, h: Float, palette: Palette) {
+        val far = Path().apply {
+            moveTo(0f, h)
+            lineTo(0f, h * 0.76f)
+            quadTo(w * 0.16f, h * 0.66f, w * 0.34f, h * 0.75f)
+            quadTo(w * 0.55f, h * 0.84f, w * 0.74f, h * 0.73f)
+            quadTo(w * 0.88f, h * 0.66f, w, h * 0.75f)
+            lineTo(w, h)
+            close()
+        }
+        canvas.drawPath(
+            far,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(palette.silhouette, 0.45f) },
+        )
+
+        val near = Path().apply {
+            moveTo(0f, h)
+            lineTo(0f, h * 0.85f)
+            quadTo(w * 0.22f, h * 0.76f, w * 0.46f, h * 0.85f)
+            quadTo(w * 0.70f, h * 0.93f, w, h * 0.81f)
+            lineTo(w, h)
+            close()
+        }
+        canvas.drawPath(
+            near,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(palette.silhouette, 0.68f) },
+        )
+    }
+
+    private fun drawSmoothMosque(
+        canvas: Canvas,
+        w: Float,
+        h: Float,
+        span: Span,
+        phase: Float,
+        palette: Palette,
+    ) {
+        val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.silhouette }
+        val baseY = h * 0.86f
+        val buildingTop = h * 0.60f
+        val left = w * 0.34f
+        val right = w * 0.66f
+
+        // Prayer hall.
+        val building = Path().apply {
+            moveTo(left, baseY)
+            lineTo(left, buildingTop)
+            lineTo(right, buildingTop)
+            lineTo(right, baseY)
+            close()
+        }
+        canvas.drawPath(building, ink)
+
+        // Dome.
+        val dome = Path().apply {
+            moveTo(w * 0.40f, buildingTop)
+            quadTo(w * 0.50f, h * 0.40f, w * 0.60f, buildingTop)
+            close()
+        }
+        canvas.drawPath(dome, ink)
+
+        // Minarets.
+        for (x in floatArrayOf(w * 0.295f, w * 0.705f)) {
+            val rrect = RectF(x - 5f, h * 0.46f, x + 5f, baseY)
+            canvas.drawRoundRect(rrect, 3f, 3f, ink)
+            canvas.drawCircle(x, h * 0.46f, 6f, ink)
+            canvas.drawLine(
+                x, h * 0.415f, x, h * 0.44f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = palette.window
+                    strokeWidth = 2f
+                    strokeCap = Paint.Cap.ROUND
+                },
+            )
+        }
+
+        // Crescent finial.
+        val finialCx = w * 0.50f
+        val finialCy = h * 0.395f
+        val moon = Path().apply { addOval(RectF(finialCx - 5f, finialCy - 5f, finialCx + 5f, finialCy + 5f), Path.Direction.CW) }
+        val biteCx = finialCx + 2.4f
+        val biteCy = finialCy - 0.8f
+        val biteR = 4.2f
+        val bite = Path().apply { addOval(RectF(biteCx - biteR, biteCy - biteR, biteCx + biteR, biteCy + biteR), Path.Direction.CW) }
+        val crescent = Path()
+        crescent.op(moon, bite, Path.Op.DIFFERENCE)
+        canvas.drawPath(crescent, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.moon })
+        canvas.drawLine(
+            finialCx, h * 0.37f, finialCx, h * 0.395f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = palette.moon
+                strokeWidth = 1.6f
+                strokeCap = Paint.Cap.ROUND
+            },
+        )
+
+        val showWindows = span == Span.SUNSET || span == Span.NIGHT ||
+            span == Span.LATE_NIGHT || span == Span.PRE_DAWN
+        if (!showWindows) return
+        val windowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        for (i in 0 until 4) {
+            val glow = 0.55f + 0.45f * sin(phase * PI.toFloat() * 2f + i)
+            windowPaint.color = withAlpha(palette.window, glow)
+            val rect = RectF(w * (0.40f + i * 0.05f), h * 0.68f, w * (0.40f + i * 0.05f) + w * 0.025f, h * 0.75f)
+            canvas.drawRoundRect(rect, 2f, 2f, windowPaint)
+        }
+        // Dome lantern.
+        canvas.drawCircle(
+            w * 0.50f, h * 0.62f, 2.4f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.window },
+        )
+    }
+
+    // ---------------------------------------------------------------------
+    // Helpers
+    // ---------------------------------------------------------------------
+
+    private fun c(hex: String): Int = Color.parseColor(hex)
+
+    private fun argb(alpha: Float, r: Int, g: Int, b: Int): Int =
+        Color.argb((alpha.coerceIn(0f, 1f) * 255).roundToInt(), r, g, b)
+
+    private fun withAlpha(color: Int, alpha: Float): Int {
+        val a = (alpha.coerceIn(0f, 1f) * 255).roundToInt()
         return Color.argb(a, Color.red(color), Color.green(color), Color.blue(color))
     }
+
+    private fun withAlphaFactor(color: Int, factor: Float): Int {
+        val a = ((Color.alpha(color) * factor).roundToInt()).coerceIn(0, 255)
+        return Color.argb(a, Color.red(color), Color.green(color), Color.blue(color))
+    }
+
+    private fun ceilToDouble(v: Float): Double = kotlin.math.ceil(v.toDouble())
 }
