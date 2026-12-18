@@ -134,5 +134,8 @@ String preReminderPayload({
   });
 }
 
-String alarmTitle(PrayerType prayer) =>
-    ArabicStrings.alarmTimeFor.replaceFirst('%s', prayer.nameAr);
+String alarmTitle(PrayerType prayer, {String? dateKey}) =>
+    ArabicStrings.alarmTimeFor.replaceFirst(
+      '%s',
+      dateKey == null ? prayer.nameAr : prayer.nameForDateKey(dateKey),
+    );

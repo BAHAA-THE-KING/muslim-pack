@@ -261,7 +261,7 @@ class _DayPrayerTile extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  prayer.nameAr,
+                  prayer.nameForDateKey(dateKey),
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
@@ -334,7 +334,8 @@ class _DayPrayerTile extends ConsumerWidget {
           children: [
             ListTile(
               title: Text(
-                '${ArabicStrings.resolvePrayerTitle} - ${prayer.nameAr}',
+                '${ArabicStrings.resolvePrayerTitle} - '
+                '${prayer.nameForDateKey(dateKey)}',
                 style: const TextStyle(fontWeight: FontWeight.w800),
               ),
               subtitle: Text(dateKey),

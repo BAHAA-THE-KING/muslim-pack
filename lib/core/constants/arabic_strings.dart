@@ -33,6 +33,9 @@ class ArabicStrings {
   static const fajr = 'الفجر';
   static const sunrise = 'الشروق';
   static const dhuhr = 'الظهر';
+  /// Jumu'ah replaces Dhuhr on Fridays. Notification templates already say
+  /// "صلاة %s", so the bare name keeps those sentences natural.
+  static const fridayPrayer = 'الجمعة';
   static const asr = 'العصر';
   static const maghrib = 'المغرب';
   static const isha = 'العشاء';

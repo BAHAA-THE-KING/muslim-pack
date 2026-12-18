@@ -56,7 +56,9 @@ class _AlarmRingScreenState extends ConsumerState<AlarmRingScreen>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final payload = _payload;
-    final prayerName = payload?.prayer.nameAr ?? '';
+    final prayerName = payload == null
+        ? ''
+        : payload.prayer.nameForDateKey(payload.dateKey);
     final title = prayerName.isEmpty
         ? ArabicStrings.appName
         : ArabicStrings.alarmTimeFor.replaceFirst('%s', prayerName);

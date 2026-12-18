@@ -25,6 +25,7 @@ class _FakeNotificationService extends NotificationService {
   _FakeNotificationService() : super.forTesting();
 
   final scheduledNag = <int, DateTime>{};
+  final nagTitles = <int, String>{};
   final nagBodies = <int, String>{};
   final scheduledSunnah = <int, DateTime>{};
   final scheduledSunnahActions = <int, SunnahReminderAction>{};
@@ -58,6 +59,7 @@ class _FakeNotificationService extends NotificationService {
     bool useAlarmClock = true,
   }) async {
     scheduledNag[id] = when;
+    nagTitles[id] = title;
     nagBodies[id] = body;
   }
 
@@ -309,6 +311,46 @@ void main() {
 
     Future<void> save(AppSettings settings) =>
         settingsRepo.saveSettings(settings);
+
+    test('Friday Dhuhr notifications use the Jumu\'ah name', () async {
+      await save(baseSettings);
+      final friday = DateTime(2026, 6, 12, 11, 55); // Friday, before Dhuhr.
+      await service.rescheduleAll(now: friday);
+
+      final fridayTimes = timeService.timesFor(friday);
+      final dhuhrId = AlarmId.build(
+        fridayTimes.dateKey,
+        PrayerType.dhuhr,
+        0,
+      );
+      expect(
+        fake.nagTitles[dhuhrId],
+        ArabicStrings.notifNagTitle.replaceFirst(
+          '%s',
+          ArabicStrings.fridayPrayer,
+        ),
+      );
+      expect(
+        fake.nagBodies[dhuhrId],
+        contains(
+          ArabicStrings.notifNagBody.replaceFirst(
+            '%s',
+            ArabicStrings.fridayPrayer,
+          ),
+        ),
+      );
+    });
+
+    test('weekday Dhuhr notifications keep the normal name', () async {
+      await save(baseSettings);
+      await service.rescheduleAll(now: preSunrise);
+
+      final dhuhrId = AlarmId.build(dateKey, PrayerType.dhuhr, 0);
+      expect(
+        fake.nagTitles[dhuhrId],
+        ArabicStrings.notifNagTitle.replaceFirst('%s', ArabicStrings.dhuhr),
+      );
+    });
 
     test('schedules all four timed Nafl for the day when enabled', () async {
       await save(baseSettings);

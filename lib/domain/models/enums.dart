@@ -1,3 +1,6 @@
+import '../../core/constants/arabic_strings.dart';
+import '../../core/utils/date_keys.dart';
+
 enum PrayerType {
   fajr('fajr', 'الفجر', 2),
   dhuhr('dhuhr', 'الظهر', 4),
@@ -16,6 +19,17 @@ enum PrayerType {
     3 => '3 ركعات',
     _ => '$rakahs ركعات',
   };
+
+  /// Display name for a specific day. Jumu'ah replaces Dhuhr on Fridays.
+  String nameFor({bool isFriday = false}) =>
+      isFriday && this == PrayerType.dhuhr
+          ? ArabicStrings.fridayPrayer
+          : nameAr;
+
+  /// Convenience wrapper for call sites that only have a date key.
+  String nameForDateKey(String dateKey) => nameFor(
+        isFriday: DateKeys.fromDateKey(dateKey).weekday == DateTime.friday,
+      );
 
   static PrayerType fromDbKey(String key) {
     return PrayerType.values.firstWhere(

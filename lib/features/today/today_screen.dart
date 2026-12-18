@@ -244,12 +244,14 @@ class _HeroCard extends ConsumerWidget {
     final DateTime target;
     final String title;
     String? activeDateKey;
+    late final String displayDateKey;
 
     if (isActive) {
       final active = state.active!;
       prayer = active.prayer;
       window = active.window;
       activeDateKey = active.dateKey;
+      displayDateKey = active.dateKey;
       target = state.now.isBefore(window.nagCutoffAt)
           ? window.nagCutoffAt
           : window.missedCutoffAt;
@@ -257,6 +259,7 @@ class _HeroCard extends ConsumerWidget {
     } else {
       prayer = state.nextWindow.prayer;
       window = state.nextWindow;
+      displayDateKey = window.dateKey;
       target = window.startAt;
       title = ArabicStrings.nextPrayer;
     }
@@ -316,7 +319,7 @@ class _HeroCard extends ConsumerWidget {
                         Text(
                           ArabicStrings.activePrayerCompleted.replaceFirst(
                             '%s',
-                            completedPrayer.nameAr,
+                            completedPrayer.nameForDateKey(displayDateKey),
                           ),
                           style: theme.textTheme.labelSmall?.copyWith(
                             color: foreground,
@@ -339,7 +342,7 @@ class _HeroCard extends ConsumerWidget {
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: Text(
-                prayer.nameAr,
+                prayer.nameForDateKey(displayDateKey),
                 style: theme.textTheme.headlineMedium?.copyWith(
                   fontWeight: FontWeight.w900,
                   color: foreground,
@@ -380,7 +383,8 @@ class _HeroCard extends ConsumerWidget {
                   ),
                   icon: const Icon(Icons.check_circle_rounded),
                   label: Text(
-                    '${ArabicStrings.markPrayerDone} (${prayer.nameAr})',
+                    '${ArabicStrings.markPrayerDone} '
+                    '(${prayer.nameForDateKey(displayDateKey)})',
                   ),
                 ),
               ),
@@ -515,7 +519,7 @@ class _PrayerRow extends ConsumerWidget {
                       Row(
                         children: [
                           Text(
-                            prayer.nameAr,
+                            prayer.nameForDateKey(dateKey),
                             style: theme.textTheme.titleSmall?.copyWith(
                               fontWeight: FontWeight.w800,
                             ),
@@ -818,7 +822,10 @@ Future<void> _markDone(
   messenger.showSnackBar(
     SnackBar(
       content: Text(
-        ArabicStrings.celebrationDone.replaceFirst('%s', prayer.nameAr),
+        ArabicStrings.celebrationDone.replaceFirst(
+          '%s',
+          prayer.nameForDateKey(dateKey),
+        ),
       ),
       action: SnackBarAction(
         label: ArabicStrings.undo,
@@ -900,7 +907,8 @@ Future<void> _showResolveSheet(
         children: [
           ListTile(
             title: Text(
-              '${ArabicStrings.resolvePrayerTitle} - ${prayer.nameAr}',
+              '${ArabicStrings.resolvePrayerTitle} - '
+              '${prayer.nameForDateKey(dateKey)}',
               style: const TextStyle(fontWeight: FontWeight.w800),
             ),
             subtitle: Text(dateKey),

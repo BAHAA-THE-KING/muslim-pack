@@ -118,7 +118,7 @@ class ReminderSchedulerService {
         if (preTime.isAfter(instant) && preTime.isBefore(horizonEnd)) {
           final baseBody = ArabicStrings.notifPreBody
               .replaceFirst('%s', settings.preReminderMinutes.toString())
-              .replaceFirst('%s', window.prayer.nameAr);
+              .replaceFirst('%s', window.prayer.nameForDateKey(window.dateKey));
           await _notifications.scheduleNag(
             id: AlarmId.build(
               window.dateKey,
@@ -128,7 +128,7 @@ class ReminderSchedulerService {
             when: preTime,
             title: ArabicStrings.notifPreTitle.replaceFirst(
               '%s',
-              window.prayer.nameAr,
+              window.prayer.nameForDateKey(window.dateKey),
             ),
             body: preHint.isEmpty ? baseBody : '$baseBody\n$preHint',
             payload: jsonEncode({
@@ -162,14 +162,14 @@ class ReminderSchedulerService {
           final timeout = nextBoundary.difference(slotTime);
           final baseBody = ArabicStrings.notifNagBody.replaceFirst(
             '%s',
-            window.prayer.nameAr,
+            window.prayer.nameForDateKey(window.dateKey),
           );
           await _notifications.scheduleNag(
             id: AlarmId.build(window.dateKey, window.prayer, slot),
             when: slotTime,
             title: ArabicStrings.notifNagTitle.replaceFirst(
               '%s',
-              window.prayer.nameAr,
+              window.prayer.nameForDateKey(window.dateKey),
             ),
             body: fullHint.isEmpty ? baseBody : '$baseBody\n$fullHint',
             payload: jsonEncode({
@@ -323,7 +323,7 @@ class ReminderSchedulerService {
           notificationSettings: NotificationSettings(
             title: ArabicStrings.alarmTimeFor.replaceFirst(
               '%s',
-              window.prayer.nameAr,
+              window.prayer.nameForDateKey(window.dateKey),
             ),
             body: candidate.hint.isEmpty
                 ? baseBody
@@ -391,10 +391,10 @@ class ReminderSchedulerService {
       id: AlarmId.followup(dateKey, prayer),
       title: ArabicStrings.notifSunnahFollowupTitle.replaceFirst(
         '%s',
-        prayer.nameAr,
+        prayer.nameForDateKey(dateKey),
       ),
       body: ArabicStrings.notifSunnahFollowupBody
-          .replaceFirst('%s', prayer.nameAr)
+          .replaceFirst('%s', prayer.nameForDateKey(dateKey))
           .replaceFirst('%s', names),
       payload: jsonEncode({
         'action': 'sunnah_followup',
