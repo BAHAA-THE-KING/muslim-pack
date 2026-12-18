@@ -9,17 +9,21 @@ import '../data/repositories/qada_repository.dart';
 import '../data/repositories/settings_repository.dart';
 import '../data/repositories/sunnah_repository.dart';
 import '../domain/models/app_settings.dart';
+import '../domain/models/backup_models.dart';
 import '../domain/models/daily_prayer_entry.dart';
 import '../domain/models/enums.dart';
 import '../domain/models/hero_scene_style.dart';
 import '../domain/models/qada_models.dart';
 import '../domain/models/sunnah_models.dart';
+import '../services/auto_backup_scheduler.dart';
+import '../services/auto_backup_service.dart';
 import '../services/database_backup_service.dart';
 import '../services/notification_service.dart';
 import '../services/permission_health_service.dart';
 import '../services/prayer_reconciliation_service.dart';
 import '../services/prayer_time_service.dart';
 import '../services/reminder_scheduler_service.dart';
+import '../services/storage_access_service.dart';
 
 // ---------------------------------------------------------------------------
 // Infrastructure providers
@@ -48,6 +52,13 @@ final sunnahRepositoryProvider = Provider<SunnahRepository>(
   (ref) => SunnahRepository(database: ref.watch(appDatabaseProvider)),
 );
 
+/// Completed Sunnahs for one calendar day (used by the alarm ring screen).
+final sunnahEntriesForDateProvider =
+    FutureProvider.family<Map<SunnahType, DailySunnahEntry>, String>(
+      (ref, dateKey) =>
+          ref.watch(sunnahRepositoryProvider).getByDateKey(dateKey),
+    );
+
 final notificationServiceProvider = Provider<NotificationService>(
   (ref) => NotificationService.instance,
 );
@@ -56,6 +67,7 @@ final reminderSchedulerProvider = Provider<ReminderSchedulerService>(
   (ref) => ReminderSchedulerService(
     settingsRepository: ref.watch(settingsRepositoryProvider),
     prayerRepository: ref.watch(prayerRepositoryProvider),
+    sunnahRepository: ref.watch(sunnahRepositoryProvider),
     notificationService: ref.watch(notificationServiceProvider),
   ),
 );
@@ -70,6 +82,30 @@ final reconciliationServiceProvider = Provider<PrayerReconciliationService>(
 
 final backupServiceProvider = Provider<DatabaseBackupService>(
   (ref) => DatabaseBackupService(database: ref.watch(appDatabaseProvider)),
+);
+
+final storageAccessServiceProvider = Provider<StorageAccessService>(
+  (ref) => const StorageAccessService(),
+);
+
+final autoBackupServiceProvider = Provider<AutoBackupService>(
+  (ref) => AutoBackupService(
+    database: ref.watch(appDatabaseProvider),
+    backupService: ref.watch(backupServiceProvider),
+    settingsRepository: ref.watch(settingsRepositoryProvider),
+    storageAccess: ref.watch(storageAccessServiceProvider),
+  ),
+);
+
+final autoBackupSchedulerProvider = Provider<AutoBackupScheduler>(
+  (ref) => AutoBackupScheduler(
+    settingsRepository: ref.watch(settingsRepositoryProvider),
+    storageAccess: ref.watch(storageAccessServiceProvider),
+  ),
+);
+
+final autoBackupFilesProvider = FutureProvider<List<AutoBackupFile>>(
+  (ref) => ref.watch(autoBackupServiceProvider).listBackups(),
 );
 
 final permissionHealthServiceProvider = Provider<PermissionHealthService>(
@@ -104,6 +140,8 @@ class PermissionHealthNotifier extends AsyncNotifier<PermissionHealth> {
         await service.requestNotifications();
       case 'location':
         await service.requestLocation();
+      case 'storage':
+        await service.requestStorage();
     }
     await refresh();
   }
@@ -292,16 +330,13 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
   Future<void> setSunnahEnabled(bool value) {
     final current = state.value;
     if (current == null) return Future.value();
-    return _persist(current.copyWith(sunnahEnabled: value), reschedule: false);
+    return _persist(current.copyWith(sunnahEnabled: value));
   }
 
   Future<void> setSunnahShowNonConfirmed(bool value) {
     final current = state.value;
     if (current == null) return Future.value();
-    return _persist(
-      current.copyWith(sunnahShowNonConfirmed: value),
-      reschedule: false,
-    );
+    return _persist(current.copyWith(sunnahShowNonConfirmed: value));
   }
 
   Future<void> setSunnahShowDailyNawafilCard(bool value) {
@@ -316,10 +351,31 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
   Future<void> setSunnahShowWitrAfterIsha(bool value) {
     final current = state.value;
     if (current == null) return Future.value();
-    return _persist(
-      current.copyWith(sunnahShowWitrAfterIsha: value),
-      reschedule: false,
-    );
+    return _persist(current.copyWith(sunnahShowWitrAfterIsha: value));
+  }
+
+  Future<void> setSunnahRemindIshraq(bool value) {
+    final current = state.value;
+    if (current == null) return Future.value();
+    return _persist(current.copyWith(sunnahRemindIshraq: value));
+  }
+
+  Future<void> setSunnahRemindDuha(bool value) {
+    final current = state.value;
+    if (current == null) return Future.value();
+    return _persist(current.copyWith(sunnahRemindDuha: value));
+  }
+
+  Future<void> setSunnahRemindWitr(bool value) {
+    final current = state.value;
+    if (current == null) return Future.value();
+    return _persist(current.copyWith(sunnahRemindWitr: value));
+  }
+
+  Future<void> setSunnahRemindQiyam(bool value) {
+    final current = state.value;
+    if (current == null) return Future.value();
+    return _persist(current.copyWith(sunnahRemindQiyam: value));
   }
 
   Future<void> setSunnahEnabledKey(SunnahType type, bool enabled) {
@@ -331,10 +387,7 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
     } else {
       disabled.add(type.dbKey);
     }
-    return _persist(
-      current.copyWith(sunnahDisabledKeys: disabled),
-      reschedule: false,
-    );
+    return _persist(current.copyWith(sunnahDisabledKeys: disabled));
   }
 
   Future<void> setSunnahDefaultRakahs(SunnahType type, int rakahs) {
@@ -353,6 +406,44 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
     if (current == null) return Future.value();
     return _persist(
       current.copyWith(calendarTierStylesEnabled: value),
+      reschedule: false,
+    );
+  }
+
+  Future<void> setAutoBackupEnabled(bool value) async {
+    final current = state.value;
+    if (current == null) return;
+    await _persist(
+      current.copyWith(autoBackupEnabled: value),
+      reschedule: false,
+    );
+    try {
+      final scheduler = ref.read(autoBackupSchedulerProvider);
+      if (!value) {
+        await scheduler.cancel();
+        return;
+      }
+      await scheduler.sync();
+      final storage = ref.read(storageAccessServiceProvider);
+      if (await storage.isGranted()) {
+        final result = await ref
+            .read(autoBackupServiceProvider)
+            .ensureDailyBackup();
+        if (result.status == AutoBackupStatus.created) {
+          await refresh();
+        }
+        ref.invalidate(autoBackupFilesProvider);
+      }
+    } catch (_) {
+      // Backup scheduling must never block a settings toggle.
+    }
+  }
+
+  Future<void> setAutoBackupPermissionPromptShown(bool value) {
+    final current = state.value;
+    if (current == null) return Future.value();
+    return _persist(
+      current.copyWith(autoBackupPermissionPromptShown: value),
       reschedule: false,
     );
   }
@@ -608,8 +699,12 @@ class TodayNotifier extends AsyncNotifier<TodayState> {
           sunnah,
           defaultRakahs: _defaultRakahs(settings, sunnah),
         );
+    await ref
+        .read(reminderSchedulerProvider)
+        .onSunnahChanged(targetKey, sunnah);
     await refresh();
     ref.invalidate(calendarProvider);
+    ref.invalidate(sunnahEntriesForDateProvider(targetKey));
   }
 
   /// Sets (or adds) a custom rak'ah count for [dateKey].
@@ -623,16 +718,24 @@ class TodayNotifier extends AsyncNotifier<TodayState> {
     await ref
         .read(sunnahRepositoryProvider)
         .upsertRakahs(targetKey, sunnah, rakahs);
+    await ref
+        .read(reminderSchedulerProvider)
+        .onSunnahChanged(targetKey, sunnah);
     await refresh();
     ref.invalidate(calendarProvider);
+    ref.invalidate(sunnahEntriesForDateProvider(targetKey));
   }
 
   Future<void> removeSunnah(SunnahType sunnah, {String? dateKey}) async {
     final current = state.value;
     final targetKey = dateKey ?? current?.dateKey ?? DateKeys.todayKey();
     await ref.read(sunnahRepositoryProvider).remove(targetKey, sunnah);
+    await ref
+        .read(reminderSchedulerProvider)
+        .onSunnahChanged(targetKey, sunnah);
     await refresh();
     ref.invalidate(calendarProvider);
+    ref.invalidate(sunnahEntriesForDateProvider(targetKey));
   }
 }
 
@@ -858,8 +961,12 @@ class CalendarNotifier extends AsyncNotifier<CalendarState> {
     await ref
         .read(sunnahRepositoryProvider)
         .toggle(dateKey, sunnah, defaultRakahs: defaultRakahs);
+    await ref
+        .read(reminderSchedulerProvider)
+        .onSunnahChanged(dateKey, sunnah);
     await refresh();
     ref.invalidate(todayProvider);
+    ref.invalidate(sunnahEntriesForDateProvider(dateKey));
   }
 
   Future<void> setSunnahRakahs(
@@ -870,14 +977,22 @@ class CalendarNotifier extends AsyncNotifier<CalendarState> {
     await ref
         .read(sunnahRepositoryProvider)
         .upsertRakahs(dateKey, sunnah, rakahs);
+    await ref
+        .read(reminderSchedulerProvider)
+        .onSunnahChanged(dateKey, sunnah);
     await refresh();
     ref.invalidate(todayProvider);
+    ref.invalidate(sunnahEntriesForDateProvider(dateKey));
   }
 
   Future<void> removeSunnah(String dateKey, SunnahType sunnah) async {
     await ref.read(sunnahRepositoryProvider).remove(dateKey, sunnah);
+    await ref
+        .read(reminderSchedulerProvider)
+        .onSunnahChanged(dateKey, sunnah);
     await refresh();
     ref.invalidate(todayProvider);
+    ref.invalidate(sunnahEntriesForDateProvider(dateKey));
   }
 }
 

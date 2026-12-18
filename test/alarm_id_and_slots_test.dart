@@ -61,5 +61,43 @@ void main() {
         }
       }
     });
+
+    test('follow-up and timed Nafl ids stay in separate ranges', () {
+      const dateKey = '2026-12-08';
+      final seen = <int>{};
+
+      for (final prayer in PrayerType.values) {
+        for (var slot = 0;
+            slot <= AlarmId.maxSlotFor(prayer);
+            slot++) {
+          seen.add(AlarmId.build(dateKey, prayer, slot));
+        }
+        seen.add(AlarmId.build(dateKey, prayer, AlarmId.preReminderSlot));
+
+        final followup = AlarmId.followup(dateKey, prayer);
+        expect(followup, greaterThanOrEqualTo(AlarmId.followupBase));
+        expect(followup, lessThan(AlarmId.timedNaflBase));
+        expect(followup, lessThanOrEqualTo(AlarmId.maxValue));
+        expect(seen.add(followup), isTrue, reason: 'duplicate $followup');
+      }
+
+      for (var timedIndex = 0; timedIndex < 4; timedIndex++) {
+        final timed = AlarmId.timedNafl(dateKey, timedIndex);
+        expect(timed, greaterThanOrEqualTo(AlarmId.timedNaflBase));
+        expect(timed, lessThanOrEqualTo(AlarmId.maxValue));
+        expect(seen.add(timed), isTrue, reason: 'duplicate $timed');
+      }
+    });
+
+    test('Sunnah ids vary by day and index without collisions', () {
+      final ids = <int>{
+        for (final dateKey in ['2026-12-08', '2026-12-09'])
+          for (final prayer in PrayerType.values)
+            AlarmId.followup(dateKey, prayer),
+        for (final dateKey in ['2026-12-08', '2026-12-09'])
+          for (var i = 0; i < 4; i++) AlarmId.timedNafl(dateKey, i),
+      };
+      expect(ids.length, 2 * (PrayerType.values.length + 4));
+    });
   });
 }

@@ -5,12 +5,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants/arabic_strings.dart';
+import '../../core/utils/date_keys.dart';
+import '../../domain/models/backup_models.dart';
 import '../../features/alarms/alarm_ring_screen.dart';
 import '../../features/calendar/calendar_screen.dart';
 import '../../features/qada/qada_screen.dart';
 import '../../features/settings/settings_screen.dart';
 import '../../features/today/today_screen.dart';
 import '../../providers/app_providers.dart';
+import '../../services/notification_service.dart';
 
 class MainShell extends ConsumerStatefulWidget {
   const MainShell({super.key});
@@ -23,12 +26,15 @@ class _MainShellState extends ConsumerState<MainShell>
     with WidgetsBindingObserver {
   int _index = 0;
   bool _alarmRouteOpen = false;
+  bool _permissionPromptOpen = false;
+  bool _bootstrapping = false;
   Timer? _minuteTimer;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    NotificationService.onActionHandled = _refreshAfterNotificationAction;
     WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrap());
     _minuteTimer = Timer.periodic(const Duration(minutes: 1), (_) {
       if (!mounted) return;
@@ -39,21 +45,140 @@ class _MainShellState extends ConsumerState<MainShell>
   @override
   void dispose() {
     _minuteTimer?.cancel();
+    NotificationService.onActionHandled = null;
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
-  Future<void> _bootstrap() async {
-    try {
-      await ref.read(reconciliationServiceProvider).reconcile();
-      await ref.read(reminderSchedulerProvider).rescheduleAll();
-    } catch (_) {
-      // The UI still works without scheduling privileges.
-    }
+  void _refreshAfterNotificationAction() {
     if (!mounted) return;
     ref.read(todayProvider.notifier).refresh();
     ref.read(calendarProvider.notifier).refresh();
     ref.read(qadaProvider.notifier).refresh();
+    final now = DateTime.now();
+    ref.invalidate(sunnahEntriesForDateProvider(DateKeys.todayKey(now)));
+    ref.invalidate(
+      sunnahEntriesForDateProvider(
+        DateKeys.toDateKey(
+          DateKeys.normalizeDay(now).subtract(const Duration(days: 1)),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _bootstrap() async {
+    if (_bootstrapping) return;
+    _bootstrapping = true;
+    try {
+      try {
+        await ref.read(reconciliationServiceProvider).reconcile();
+        await ref.read(reminderSchedulerProvider).rescheduleAll();
+      } catch (_) {
+        // The UI still works without scheduling privileges.
+      }
+      try {
+        final result = await ref
+            .read(autoBackupServiceProvider)
+            .ensureDailyBackup();
+        await ref.read(autoBackupSchedulerProvider).sync();
+        if (result.status == AutoBackupStatus.created) {
+          await ref.read(settingsProvider.notifier).refresh();
+          ref.invalidate(autoBackupFilesProvider);
+        }
+      } catch (_) {
+        // Automatic backups are best-effort on resume.
+      }
+      try {
+        await ref.read(permissionHealthProvider.notifier).refresh();
+      } catch (_) {
+        // Permission health is also shown on demand in Settings.
+      }
+      if (!mounted) return;
+      ref.read(todayProvider.notifier).refresh();
+      ref.read(calendarProvider.notifier).refresh();
+      ref.read(qadaProvider.notifier).refresh();
+      ref.invalidate(sunnahEntriesForDateProvider(DateKeys.todayKey()));
+      await _maybePromptAutoBackupPermission();
+    } finally {
+      _bootstrapping = false;
+    }
+  }
+
+  Future<void> _maybePromptAutoBackupPermission() async {
+    if (!mounted || _permissionPromptOpen || _alarmRouteOpen) return;
+    try {
+      final settings = await ref.read(settingsRepositoryProvider).getSettings();
+      if (!settings.onboarded ||
+          !settings.autoBackupEnabled ||
+          settings.autoBackupPermissionPromptShown) {
+        return;
+      }
+      final storage = ref.read(storageAccessServiceProvider);
+      if (await storage.isGranted()) return;
+      if (!mounted || _permissionPromptOpen || _alarmRouteOpen) return;
+      if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+
+      _permissionPromptOpen = true;
+      final messenger = ScaffoldMessenger.of(context);
+      final action = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text(ArabicStrings.autoBackupPromptTitle),
+          content: const Text(ArabicStrings.autoBackupPromptBody),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop('later'),
+              child: const Text(ArabicStrings.autoBackupPromptLater),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop('grant'),
+              child: const Text(ArabicStrings.autoBackupGrantPermission),
+            ),
+          ],
+        ),
+      );
+      if (!mounted) return;
+      try {
+        await ref
+            .read(settingsProvider.notifier)
+            .setAutoBackupPermissionPromptShown(true);
+      } catch (_) {
+        // Prompt state is best-effort.
+      }
+      if (action == 'grant' && mounted) {
+        final granted = await storage.request();
+        if (!mounted) return;
+        if (granted) {
+          try {
+            final result = await ref
+                .read(autoBackupServiceProvider)
+                .ensureDailyBackup();
+            await ref.read(autoBackupSchedulerProvider).sync();
+            if (result.status == AutoBackupStatus.created) {
+              await ref.read(settingsProvider.notifier).refresh();
+            }
+            ref.invalidate(autoBackupFilesProvider);
+          } catch (_) {
+            // The backup page exposes manual retry and status details.
+          }
+          try {
+            await ref.read(permissionHealthProvider.notifier).refresh();
+          } catch (_) {
+            // Ignore health refresh failures.
+          }
+        } else {
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text(ArabicStrings.autoBackupPermissionDenied),
+            ),
+          );
+        }
+      }
+    } catch (_) {
+      // Never block app startup on backup permission prompting.
+    } finally {
+      _permissionPromptOpen = false;
+    }
   }
 
   @override

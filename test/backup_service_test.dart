@@ -118,6 +118,8 @@ void main() {
 
     final restoredSunnahs = await sunnahRepository.getByDateKey(todayKey);
     expect(restoredSunnahs[SunnahType.duha]?.rakahs, 4);
+    // Direct inspection defaults to preserving the source file.
+    expect(File(snapshotPath).existsSync(), isTrue);
   });
 
   test('restores a legacy v1 backup that lacks daily_sunnahs', () async {

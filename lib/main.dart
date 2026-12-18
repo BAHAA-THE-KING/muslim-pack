@@ -1,4 +1,5 @@
 import 'package:alarm/alarm.dart';
+import 'package:android_alarm_manager_plus/android_alarm_manager_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,6 +17,7 @@ import 'domain/models/app_settings.dart';
 import 'features/onboarding/onboarding_screen.dart';
 import 'features/shell/main_shell.dart';
 import 'providers/app_providers.dart';
+import 'services/auto_backup_scheduler.dart';
 import 'services/background_workers.dart';
 import 'services/notification_service.dart';
 
@@ -49,6 +51,13 @@ Future<void> main() async {
     frequency: const Duration(hours: 12),
     existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
   );
+
+  try {
+    await AndroidAlarmManager.initialize();
+    await AutoBackupScheduler().sync();
+  } catch (_) {
+    // Exact midnight scheduling is best-effort during startup.
+  }
 
   runApp(const ProviderScope(child: MuslimPackApp()));
 }

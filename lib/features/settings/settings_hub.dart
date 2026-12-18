@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../core/constants/arabic_strings.dart';
 import '../../domain/models/app_settings.dart';
 import '../../providers/app_providers.dart';
+import '../../services/permission_health_service.dart';
 import 'settings_types.dart';
 import 'widgets/settings_shared.dart';
 
@@ -72,11 +73,7 @@ class SettingsHub extends ConsumerWidget {
       ),
       _HubTileData(
         page: SettingsPage.backup,
-        subtitle: Text(
-          _lastBackupLabel(settings.lastBackupAt),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
+        subtitle: _backupSubtitle(theme, settings, healthState),
       ),
       _HubTileData(
         page: SettingsPage.health,
@@ -128,6 +125,26 @@ String _lastBackupLabel(String raw) {
   final parsed = DateTime.tryParse(raw);
   if (parsed == null) return ArabicStrings.neverBackedUp;
   return DateFormat('yyyy/MM/dd HH:mm', 'ar').format(parsed);
+}
+
+Widget _backupSubtitle(
+  ThemeData theme,
+  AppSettings settings,
+  PermissionHealth? health,
+) {
+  if (settings.autoBackupEnabled && health != null && !health.storage) {
+    return Text(
+      ArabicStrings.autoBackupHubNeedsPermission,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(color: theme.colorScheme.error),
+    );
+  }
+  return Text(
+    _lastBackupLabel(settings.lastBackupAt),
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+  );
 }
 
 class _HubTileData {

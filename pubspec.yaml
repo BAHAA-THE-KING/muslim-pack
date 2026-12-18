@@ -53,6 +53,9 @@ dependencies:
   cross_file: 0.3.5+4
   intl: ^0.20.3
   flutter_riverpod: ^3.5.0
+  android_alarm_manager_plus: ^5.1.2
+  storage_info:
+    path: packages/storage_info
 
 dev_dependencies:
   flutter_test:

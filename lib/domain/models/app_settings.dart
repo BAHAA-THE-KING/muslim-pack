@@ -37,9 +37,15 @@ class AppSettings {
     required this.sunnahShowNonConfirmed,
     required this.sunnahShowDailyNawafilCard,
     required this.sunnahShowWitrAfterIsha,
+    required this.sunnahRemindIshraq,
+    required this.sunnahRemindDuha,
+    required this.sunnahRemindWitr,
+    required this.sunnahRemindQiyam,
     required this.sunnahDisabledKeys,
     required this.sunnahDefaultRakahs,
     required this.calendarTierStylesEnabled,
+    required this.autoBackupEnabled,
+    required this.autoBackupPermissionPromptShown,
   });
 
   final bool onboarded;
@@ -69,9 +75,15 @@ class AppSettings {
   final bool sunnahShowNonConfirmed;
   final bool sunnahShowDailyNawafilCard;
   final bool sunnahShowWitrAfterIsha;
+  final bool sunnahRemindIshraq;
+  final bool sunnahRemindDuha;
+  final bool sunnahRemindWitr;
+  final bool sunnahRemindQiyam;
   final Set<String> sunnahDisabledKeys;
   final Map<String, int> sunnahDefaultRakahs;
   final bool calendarTierStylesEnabled;
+  final bool autoBackupEnabled;
+  final bool autoBackupPermissionPromptShown;
 
   static Map<PrayerType, int> defaultAdjustments() => {
     for (final prayer in PrayerType.values) prayer: 0,
@@ -116,9 +128,15 @@ class AppSettings {
       sunnahShowNonConfirmed: false,
       sunnahShowDailyNawafilCard: true,
       sunnahShowWitrAfterIsha: true,
+      sunnahRemindIshraq: true,
+      sunnahRemindDuha: true,
+      sunnahRemindWitr: true,
+      sunnahRemindQiyam: true,
       sunnahDisabledKeys: const <String>{},
       sunnahDefaultRakahs: const <String, int>{},
       calendarTierStylesEnabled: true,
+      autoBackupEnabled: true,
+      autoBackupPermissionPromptShown: false,
     );
   }
 
@@ -153,9 +171,15 @@ class AppSettings {
     'sunnah_show_non_confirmed': 'false',
     'sunnah_show_daily_nawafil_card': 'true',
     'sunnah_show_witr_after_isha': 'true',
+    'sunnah_remind_ishraq': 'true',
+    'sunnah_remind_duha': 'true',
+    'sunnah_remind_witr': 'true',
+    'sunnah_remind_qiyam': 'true',
     'sunnah_disabled_keys_json': '[]',
     'sunnah_default_rakahs_json': '{}',
     'calendar_tier_styles_enabled': 'true',
+    'auto_backup_enabled': 'true',
+    'auto_backup_permission_prompt_shown': 'false',
   };
 
   Color get seedColor => ThemePresets.hexToColor(themeSeedHex);
@@ -199,9 +223,15 @@ class AppSettings {
     bool? sunnahShowNonConfirmed,
     bool? sunnahShowDailyNawafilCard,
     bool? sunnahShowWitrAfterIsha,
+    bool? sunnahRemindIshraq,
+    bool? sunnahRemindDuha,
+    bool? sunnahRemindWitr,
+    bool? sunnahRemindQiyam,
     Set<String>? sunnahDisabledKeys,
     Map<String, int>? sunnahDefaultRakahs,
     bool? calendarTierStylesEnabled,
+    bool? autoBackupEnabled,
+    bool? autoBackupPermissionPromptShown,
   }) {
     return AppSettings(
       onboarded: onboarded ?? this.onboarded,
@@ -238,11 +268,19 @@ class AppSettings {
           sunnahShowDailyNawafilCard ?? this.sunnahShowDailyNawafilCard,
       sunnahShowWitrAfterIsha:
           sunnahShowWitrAfterIsha ?? this.sunnahShowWitrAfterIsha,
+      sunnahRemindIshraq: sunnahRemindIshraq ?? this.sunnahRemindIshraq,
+      sunnahRemindDuha: sunnahRemindDuha ?? this.sunnahRemindDuha,
+      sunnahRemindWitr: sunnahRemindWitr ?? this.sunnahRemindWitr,
+      sunnahRemindQiyam: sunnahRemindQiyam ?? this.sunnahRemindQiyam,
       sunnahDisabledKeys: sunnahDisabledKeys ?? this.sunnahDisabledKeys,
       sunnahDefaultRakahs:
           sunnahDefaultRakahs ?? this.sunnahDefaultRakahs,
       calendarTierStylesEnabled:
           calendarTierStylesEnabled ?? this.calendarTierStylesEnabled,
+      autoBackupEnabled: autoBackupEnabled ?? this.autoBackupEnabled,
+      autoBackupPermissionPromptShown:
+          autoBackupPermissionPromptShown ??
+          this.autoBackupPermissionPromptShown,
     );
   }
 
@@ -283,9 +321,16 @@ class AppSettings {
       'sunnah_show_daily_nawafil_card':
           sunnahShowDailyNawafilCard.toString(),
       'sunnah_show_witr_after_isha': sunnahShowWitrAfterIsha.toString(),
+      'sunnah_remind_ishraq': sunnahRemindIshraq.toString(),
+      'sunnah_remind_duha': sunnahRemindDuha.toString(),
+      'sunnah_remind_witr': sunnahRemindWitr.toString(),
+      'sunnah_remind_qiyam': sunnahRemindQiyam.toString(),
       'sunnah_disabled_keys_json': jsonEncode(sunnahDisabledKeys.toList()),
       'sunnah_default_rakahs_json': jsonEncode(sunnahDefaultRakahs),
       'calendar_tier_styles_enabled': calendarTierStylesEnabled.toString(),
+      'auto_backup_enabled': autoBackupEnabled.toString(),
+      'auto_backup_permission_prompt_shown':
+          autoBackupPermissionPromptShown.toString(),
     };
   }
 
@@ -432,11 +477,35 @@ class AppSettings {
         merged['sunnah_show_witr_after_isha'],
         defaults.sunnahShowWitrAfterIsha,
       ),
+      sunnahRemindIshraq: _bool(
+        merged['sunnah_remind_ishraq'],
+        defaults.sunnahRemindIshraq,
+      ),
+      sunnahRemindDuha: _bool(
+        merged['sunnah_remind_duha'],
+        defaults.sunnahRemindDuha,
+      ),
+      sunnahRemindWitr: _bool(
+        merged['sunnah_remind_witr'],
+        defaults.sunnahRemindWitr,
+      ),
+      sunnahRemindQiyam: _bool(
+        merged['sunnah_remind_qiyam'],
+        defaults.sunnahRemindQiyam,
+      ),
       sunnahDisabledKeys: disabledSunnahKeys,
       sunnahDefaultRakahs: sunnahRakahs,
       calendarTierStylesEnabled: _bool(
         merged['calendar_tier_styles_enabled'],
         defaults.calendarTierStylesEnabled,
+      ),
+      autoBackupEnabled: _bool(
+        merged['auto_backup_enabled'],
+        defaults.autoBackupEnabled,
+      ),
+      autoBackupPermissionPromptShown: _bool(
+        merged['auto_backup_permission_prompt_shown'],
+        defaults.autoBackupPermissionPromptShown,
       ),
     );
   }

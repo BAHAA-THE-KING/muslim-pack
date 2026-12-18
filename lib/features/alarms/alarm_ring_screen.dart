@@ -7,7 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 
 import '../../core/constants/arabic_strings.dart';
+import '../../core/utils/date_keys.dart';
 import '../../domain/models/enums.dart';
+import '../../domain/models/sunnah_models.dart';
 import '../../providers/app_providers.dart';
 
 class AlarmRingScreen extends ConsumerStatefulWidget {
@@ -61,6 +63,29 @@ class _AlarmRingScreenState extends ConsumerState<AlarmRingScreen>
     final reminderNumber = (payload?.slot ?? 0) + 1;
     final clock = DateFormat.Hm('ar').format(_now);
 
+    String? sunnahHint;
+    final settings = ref.watch(settingsProvider).value;
+    if (payload != null && settings != null && settings.sunnahEnabled) {
+      final entries = ref
+          .watch(sunnahEntriesForDateProvider(payload.dateKey))
+          .value;
+      if (entries != null) {
+        final isFriday =
+            DateKeys.fromDateKey(payload.dateKey).weekday == DateTime.friday;
+        final remaining = SunnahCatalog.remainingLinkedForPrayer(
+          payload.prayer,
+          settings,
+          isFriday: isFriday,
+          completed: entries.keys.toSet(),
+        );
+        final hint = SunnahCatalog.formatLinkedHint(
+          remaining,
+          isFriday: isFriday,
+        );
+        if (hint.isNotEmpty) sunnahHint = hint;
+      }
+    }
+
     return PopScope(
       canPop: false,
       child: Scaffold(
@@ -95,6 +120,17 @@ class _AlarmRingScreenState extends ConsumerState<AlarmRingScreen>
                     fontWeight: FontWeight.w900,
                   ),
                 ),
+                if (sunnahHint != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    sunnahHint,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 8),
                 Text(
                   clock,

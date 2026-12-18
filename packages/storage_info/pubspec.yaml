@@ -1,0 +1,19 @@
+name: storage_info
+description: Exposes the Android SDK level and public storage root to every Flutter engine, including background isolates.
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.2
+  flutter: ">=3.22.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.muslimpack.storage_info
+        pluginClass: StorageInfoPlugin

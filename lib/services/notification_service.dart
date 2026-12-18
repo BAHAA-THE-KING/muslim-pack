@@ -1,14 +1,23 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import '../core/constants/arabic_strings.dart';
 import 'background_workers.dart';
 
+/// Which one-tap action a Sunnah reminder notification carries.
+enum SunnahReminderAction { markSunnahsDone, markNaflDone }
+
 /// Thin, singleton wrapper around `flutter_local_notifications`.
 class NotificationService {
   NotificationService._();
+
+  /// Test-only constructor so scheduler tests can use a fake notification
+  /// sink without touching platform channels.
+  @visibleForTesting
+  NotificationService.forTesting();
 
   static final NotificationService instance = NotificationService._();
 
@@ -17,8 +26,17 @@ class NotificationService {
   static const String channelDescription =
       'تذكيرات الصلاة المتكررة والتنبيهات التفاعلية.';
 
+  static const String sunnahChannelId = 'sunnah_reminders_v1';
+  static const String sunnahChannelName = ArabicStrings.notifSunnahChannelName;
+  static const String sunnahChannelDescription =
+      ArabicStrings.notifSunnahChannelDescription;
+
   static final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
+
+  /// Invoked after a foreground notification action finishes writing (set by
+  /// `MainShell` so Today/Calendar refresh immediately).
+  static void Function()? onActionHandled;
 
   bool _initialized = false;
 
@@ -46,14 +64,30 @@ class NotificationService {
         audioAttributesUsage: AudioAttributesUsage.alarm,
       ),
     );
+    await android?.createNotificationChannel(
+      const AndroidNotificationChannel(
+        sunnahChannelId,
+        sunnahChannelName,
+        description: sunnahChannelDescription,
+        importance: Importance.high,
+        playSound: true,
+        enableVibration: true,
+        audioAttributesUsage: AudioAttributesUsage.notification,
+      ),
+    );
     _initialized = true;
   }
 
   void _onForegroundResponse(NotificationResponse response) {
-    if (response.actionId == 'mark_done') {
-      // Foreground taps are reconciled by the UI; the background handler owns
-      // the actual database write while the app process is not visible.
-    }
+    if (response.actionId == null) return;
+    unawaited(() async {
+      try {
+        await handleNotificationAction(response);
+      } catch (_) {
+        // Foreground taps must stay resilient even if persistence fails.
+      }
+      onActionHandled?.call();
+    }());
   }
 
   AndroidFlutterLocalNotificationsPlugin? get _android => _plugin
@@ -112,6 +146,86 @@ class NotificationService {
       androidScheduleMode: useAlarmClock
           ? AndroidScheduleMode.alarmClock
           : AndroidScheduleMode.exactAllowWhileIdle,
+      title: title,
+      body: body,
+      payload: payload,
+    );
+  }
+
+  AndroidNotificationDetails _sunnahDetails({
+    required SunnahReminderAction action,
+    Duration? timeout,
+  }) {
+    final actionId = switch (action) {
+      SunnahReminderAction.markSunnahsDone => 'mark_sunnahs_done',
+      SunnahReminderAction.markNaflDone => 'mark_nafl_done',
+    };
+    final actionLabel = switch (action) {
+      SunnahReminderAction.markSunnahsDone => ArabicStrings.sunnahActionLogged,
+      SunnahReminderAction.markNaflDone => ArabicStrings.notifActionMarkDone,
+    };
+    return AndroidNotificationDetails(
+      sunnahChannelId,
+      sunnahChannelName,
+      channelDescription: sunnahChannelDescription,
+      importance: Importance.high,
+      priority: Priority.high,
+      category: AndroidNotificationCategory.reminder,
+      visibility: NotificationVisibility.public,
+      playSound: true,
+      enableVibration: true,
+      audioAttributesUsage: AudioAttributesUsage.notification,
+      timeoutAfter: timeout?.inMilliseconds,
+      actions: <AndroidNotificationAction>[
+        AndroidNotificationAction(
+          actionId,
+          actionLabel,
+          showsUserInterface: false,
+          cancelNotification: true,
+        ),
+      ],
+    );
+  }
+
+  /// One-shot Sunnah notification shown immediately (follow-up or catch-up).
+  Future<void> showSunnah({
+    required int id,
+    required String title,
+    required String body,
+    required String payload,
+    required SunnahReminderAction action,
+    Duration? timeout,
+  }) async {
+    if (!_initialized) await init();
+    await _plugin.show(
+      id: id,
+      title: title,
+      body: body,
+      notificationDetails: NotificationDetails(
+        android: _sunnahDetails(action: action, timeout: timeout),
+      ),
+      payload: payload,
+    );
+  }
+
+  /// One-shot Sunnah notification armed for an exact future instant.
+  Future<void> scheduleSunnah({
+    required int id,
+    required DateTime when,
+    required String title,
+    required String body,
+    required String payload,
+    required SunnahReminderAction action,
+    Duration? timeout,
+  }) async {
+    if (!_initialized) await init();
+    await _plugin.zonedSchedule(
+      id: id,
+      scheduledDate: tz.TZDateTime.from(when, tz.local),
+      notificationDetails: NotificationDetails(
+        android: _sunnahDetails(action: action, timeout: timeout),
+      ),
+      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
       title: title,
       body: body,
       payload: payload,

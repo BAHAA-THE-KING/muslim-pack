@@ -76,6 +76,44 @@ class _SunnahSettingsSection extends ConsumerWidget {
             value: settings.sunnahShowWitrAfterIsha,
             onChanged: notifier.setSunnahShowWitrAfterIsha,
           ),
+          Padding(
+            padding: const EdgeInsets.only(top: 10, bottom: 2),
+            child: Text(
+              ArabicStrings.sunnahTimedRemindersSection,
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: theme.colorScheme.primary,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text(ArabicStrings.sunnahRemindIshraq),
+            subtitle: const Text(ArabicStrings.sunnahRemindIshraqWindow),
+            value: settings.sunnahRemindIshraq,
+            onChanged: notifier.setSunnahRemindIshraq,
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text(ArabicStrings.sunnahRemindDuha),
+            subtitle: const Text(ArabicStrings.sunnahRemindDuhaWindow),
+            value: settings.sunnahRemindDuha,
+            onChanged: notifier.setSunnahRemindDuha,
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text(ArabicStrings.sunnahRemindWitr),
+            subtitle: const Text(ArabicStrings.sunnahRemindWitrWindow),
+            value: settings.sunnahRemindWitr,
+            onChanged: notifier.setSunnahRemindWitr,
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text(ArabicStrings.sunnahRemindQiyam),
+            subtitle: const Text(ArabicStrings.sunnahRemindQiyamWindow),
+            value: settings.sunnahRemindQiyam,
+            onChanged: notifier.setSunnahRemindQiyam,
+          ),
           const SizedBox(height: 4),
           Theme(
             data: theme.copyWith(dividerColor: Colors.transparent),

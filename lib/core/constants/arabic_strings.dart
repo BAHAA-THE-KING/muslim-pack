@@ -237,6 +237,7 @@ class ArabicStrings {
   static const healthFullScreen = 'المنبه فوق شاشة القفل';
   static const healthBattery = 'تجاوز قيود البطارية';
   static const healthLocation = 'إذن الموقع';
+  static const healthStorage = 'الوصول إلى الملفات (للنسخ الاحتياطي)';
   static const healthGranted = 'يعمل';
   static const healthMissing = 'يحتاج تفعيل';
   static const healthChecking = 'جارٍ الفحص...';
@@ -269,6 +270,18 @@ class ArabicStrings {
   static const notifActionMarkDone = 'صليت';
   static const notifSnooze = 'تذكير لاحقاً';
 
+  // Sunnah reminder notifications
+  static const notifSunnahChannelName = 'تذكيرات السنن';
+  static const notifSunnahChannelDescription =
+      'تذكيرات مؤقتة للنوافل والسنن المرتبطة بالفريضة.';
+  static const notifSunnahFollowupTitle = 'سنن %s';
+  static const notifSunnahFollowupBody = 'بقي من سنن %s: %s';
+  static const notifSunnahTimedTitle = 'تذكير: %s';
+  static const notifSunnahTimedBody = 'حان وقت %s. اضغط "صليت" عند الانتهاء.';
+  static const sunnahHintPrefix = 'لا تنسَ:';
+  static const sunnahListSeparator = '، ';
+  static const sunnahActionLogged = 'سجّلتها';
+
   // Motivation / feedback
   static const celebrationDone =
       'تقبل الله! سُجلت صلاة %s في وقتها. إن أخطأت يمكنك التراجع.';
@@ -290,10 +303,73 @@ class ArabicStrings {
   static const nextPrayerHint = 'الصلاة القادمة';
   static const backupSunnahs = 'عدد السنن المسجلة';
 
+  // Automatic backups
+  static const autoBackupSection = 'النسخ الاحتياطي التلقائي';
+  static const autoBackupEnabled = 'نسخة يومية تلقائية';
+  static const autoBackupEnabledDesc =
+      'تُنشأ كل يوم عند 00:00 داخل مجلد Muslim Pack/backups';
+  static const autoBackupNow = 'نسخ احتياطي الآن';
+  static const autoBackupLocation = 'مكان الحفظ';
+  static const autoBackupPathValue = 'Muslim Pack/backups';
+  static const autoBackupSchedule = 'الموعد';
+  static const autoBackupScheduleValue = '00:00 يومياً';
+  static const autoBackupRetention = 'الاحتفاظ';
+  static const autoBackupRetentionValue =
+      'جميع النسخ تبقى ولا تُحذف تلقائياً';
+  static const autoBackupLastAt = 'آخر نسخة تلقائية';
+  static const autoBackupNoneYet = 'لا توجد نسخة بعد';
+  static const autoBackupPermissionNeeded =
+      'النسخ التلقائي يحتاج إذن الوصول إلى الملفات';
+  static const autoBackupPermissionDenied =
+      'لم يتم منح إذن الوصول إلى الملفات';
+  static const autoBackupGrantPermission = 'منح الإذن';
+  static const autoBackupHubNeedsPermission = 'يحتاج إذن الوصول';
+  static const autoBackupListTitle = 'النسخ التلقائية';
+  static const autoBackupEmpty = 'لا توجد نسخ تلقائية بعد';
+  static const autoBackupShowAll = 'عرض جميع النسخ (%s)';
+  static const autoBackupRestore = 'استعادة';
+  static const autoBackupDelete = 'حذف';
+  static const autoBackupDeleteTitle = 'حذف النسخة الاحتياطية';
+  static const autoBackupDeleteConfirm =
+      'هل تريد حذف هذه النسخة الاحتياطية نهائياً؟';
+  static const autoBackupDeleted = 'تم حذف النسخة الاحتياطية';
+  static const autoBackupCreated = 'تم إنشاء النسخة الاحتياطية التلقائية بنجاح';
+  static const autoBackupFailed = 'تعذر إنشاء النسخة الاحتياطية التلقائية';
+  static const autoBackupAlreadyExists = 'نسخة اليوم موجودة بالفعل';
+  static const autoBackupOverwriteConfirm =
+      'توجد نسخة اليوم بالفعل. هل تريد استبدالها بنسخة جديدة؟';
+  static const autoBackupNotEncryptedTip =
+      'النسخ غير مشفرة؛ أي شخص لديه وصول لمجلد Muslim Pack يمكنه قراءتها.';
+  static const autoBackupSurvivesUninstallTip =
+      'تبقى النسخ بعد حذف التطبيق، لكن قد تحتاج لمنح إذن الوصول مرة أخرى بعد إعادة التثبيت.';
+  static const autoBackupDontDeleteFolderTip =
+      'لا تحذف مجلد Muslim Pack من ذاكرة الجهاز.';
+  static const autoBackupExtraExportTip =
+      'يمكنك دائماً استخدام الحفظ أو المشاركة لنسخة خارجية إضافية.';
+  static const autoBackupExactAlarmTip =
+      'قد يتأخر النسخ خارج التطبيق حتى يتم منح إذن المنبهات الدقيقة؛ سيتم التعويض عند فتح التطبيق.';
+  static const autoBackupPromptTitle = 'النسخ الاحتياطي التلقائي';
+  static const autoBackupPromptBody =
+      'لإنشاء نسخة يومية تلقائياً عند منتصف الليل داخل مجلد Muslim Pack/backups، يحتاج التطبيق إلى إذن الوصول إلى الملفات. لا يتم إرسال أي بيانات خارج جهازك، وتبقى النسخ بعد حذف التطبيق. يمكنك منح الإذن الآن أو لاحقاً من الإعدادات.';
+  static const autoBackupPromptLater = 'لاحقاً';
+
   // Sunnah & Nawafil
   static const sunnahCard = 'السنن والنوافل';
   static const sunnahSubtitleNote =
-      'لا توجد تنبيهات أو قضاء للسنن والنوافل؛ تظهر تلقائياً بعد تسجيل الصلاة.';
+      'لا قضاء على السنن والنوافل؛ لكن يمكن تفعيل تذكيرات مؤقتة للنوافل، وتذكير بالسنن المرتبطة بعد أداء الفريضة.';
+  static const sunnahTimedRemindersSection = 'تذكيرات النوافل';
+  static const sunnahRemindIshraq = 'تذكير صلاة الإشراق';
+  static const sunnahRemindIshraqWindow =
+      'من بعد الشروق بربع ساعة إلى 45 دقيقة';
+  static const sunnahRemindDuha = 'تذكير صلاة الضحى';
+  static const sunnahRemindDuhaWindow =
+      'من منتصف الضحى إلى قبل الظهر بربع ساعة';
+  static const sunnahRemindWitr = 'تذكير صلاة الوتر';
+  static const sunnahRemindWitrWindow =
+      'بعد العشاء بعشر دقائق إلى طلوع الفجر';
+  static const sunnahRemindQiyam = 'تذكير قيام الليل';
+  static const sunnahRemindQiyamWindow =
+      'من بداية الثلث الأخير من الليل إلى الفجر';
   static const sunnahEnableTracking = 'تفعيل تتبع السنن والنوافل';
   static const sunnahShowNonConfirmed = 'إظهار السنن غير المؤكدة';
   static const sunnahShowNonConfirmedDesc =

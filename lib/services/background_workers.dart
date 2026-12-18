@@ -10,12 +10,15 @@ import 'package:timezone/timezone.dart' as tz;
 import 'package:workmanager/workmanager.dart';
 
 import '../core/constants/arabic_strings.dart';
-import '../core/utils/alarm_id.dart';
+import '../core/utils/date_keys.dart';
 import '../data/local/app_database.dart';
 import '../data/repositories/prayer_repository.dart';
 import '../data/repositories/settings_repository.dart';
+import '../data/repositories/sunnah_repository.dart';
+import '../domain/models/app_settings.dart';
 import '../domain/models/enums.dart';
-import 'notification_service.dart';
+import '../domain/models/sunnah_models.dart';
+import 'auto_backup_service.dart';
 import 'prayer_reconciliation_service.dart';
 import 'prayer_time_service.dart';
 import 'reminder_scheduler_service.dart';
@@ -30,48 +33,171 @@ Future<void> initBackgroundTimezone() async {
   }
 }
 
-/// Runs when the user taps the "صليت" notification action while the app is
-/// not in the foreground.
+/// Runs when the user taps a notification action while the app is not in the
+/// foreground.
 @pragma('vm:entry-point')
 void notificationTapBackground(NotificationResponse response) async {
   WidgetsFlutterBinding.ensureInitialized();
   DartPluginRegistrant.ensureInitialized();
-  if (response.actionId != 'mark_done' || response.payload == null) return;
+  await handleNotificationAction(response);
+}
 
-  final Map<String, dynamic> data;
-  try {
-    final decoded = jsonDecode(response.payload!);
-    if (decoded is! Map) return;
-    data = Map<String, dynamic>.from(decoded);
-  } catch (_) {
+/// Shared foreground/background handler for `mark_done`, `mark_sunnahs_done`,
+/// and `mark_nafl_done` notification actions.
+Future<void> handleNotificationAction(
+  NotificationResponse response, {
+  ReminderSchedulerService? scheduler,
+  SettingsRepository? settingsRepository,
+  PrayerRepository? prayerRepository,
+  SunnahRepository? sunnahRepository,
+}) async {
+  final action = response.actionId;
+  if (action != 'mark_done' &&
+      action != 'mark_sunnahs_done' &&
+      action != 'mark_nafl_done') {
     return;
   }
+  final data = _decodeActionPayload(response.payload);
+  if (data == null) return;
 
+  await AppDatabase.instance.initBackground();
+  final settingsRepo = settingsRepository ?? SettingsRepository();
+  final prayerRepo = prayerRepository ?? PrayerRepository();
+  final sunnahRepo = sunnahRepository ?? SunnahRepository();
+  final reminderScheduler = scheduler ?? ReminderSchedulerService();
+  final settings = await settingsRepo.getSettings();
+  final now = DateTime.now();
+
+  switch (action) {
+    case 'mark_done':
+      await _handleMarkDone(
+        data: data,
+        settings: settings,
+        prayerRepository: prayerRepo,
+        scheduler: reminderScheduler,
+        now: now,
+      );
+    case 'mark_sunnahs_done':
+      await _handleMarkSunnahsDone(
+        data: data,
+        settings: settings,
+        sunnahRepository: sunnahRepo,
+        scheduler: reminderScheduler,
+        now: now,
+      );
+      await _reschedule(reminderScheduler, now);
+    case 'mark_nafl_done':
+      await _handleMarkNaflDone(
+        data: data,
+        settings: settings,
+        sunnahRepository: sunnahRepo,
+        scheduler: reminderScheduler,
+        now: now,
+      );
+      await _reschedule(reminderScheduler, now);
+  }
+}
+
+Future<void> _handleMarkDone({
+  required Map<String, dynamic> data,
+  required AppSettings settings,
+  required PrayerRepository prayerRepository,
+  required ReminderSchedulerService scheduler,
+  required DateTime now,
+}) async {
   final dateKey = data['dateKey'];
   final prayerKey = data['prayer'];
   if (dateKey is! String || prayerKey is! String) return;
   final prayer = PrayerType.tryFromDbKey(prayerKey);
   if (prayer == null) return;
 
-  await AppDatabase.instance.initBackground();
-  final settings = await SettingsRepository().getSettings();
-  final timeService = PrayerTimeService(settings);
-  final window = timeService.getWindow(dateKey, prayer);
-  final now = DateTime.now();
-
-  await PrayerRepository().markDone(
+  final window = PrayerTimeService(settings).getWindow(dateKey, prayer);
+  await prayerRepository.markDone(
     dateKey: dateKey,
     prayer: prayer,
     scheduledAt: window.startAt,
     windowEndAt: window.missedCutoffAt,
     now: now,
   );
+  await scheduler.onPrayerCompleted(dateKey, prayer, now: now);
+}
 
-  await NotificationService.cancelPrayerSlotsHeadless([
-    for (var slot = 0; slot <= AlarmId.maxPeriodicSlots; slot++)
-      AlarmId.build(dateKey, prayer, slot),
-    AlarmId.build(dateKey, prayer, AlarmId.preReminderSlot),
-  ]);
+Future<void> _handleMarkSunnahsDone({
+  required Map<String, dynamic> data,
+  required AppSettings settings,
+  required SunnahRepository sunnahRepository,
+  required ReminderSchedulerService scheduler,
+  required DateTime now,
+}) async {
+  final dateKey = data['dateKey'];
+  final prayerKey = data['prayer'];
+  if (dateKey is! String || prayerKey is! String) return;
+  final prayer = PrayerType.tryFromDbKey(prayerKey);
+  if (prayer == null) return;
+
+  final isFriday = DateKeys.fromDateKey(dateKey).weekday == DateTime.friday;
+  final completed = (await sunnahRepository.getByDateKey(dateKey))
+      .keys
+      .toSet();
+  final remaining = SunnahCatalog.remainingLinkedForPrayer(
+    prayer,
+    settings,
+    isFriday: isFriday,
+    completed: completed,
+  );
+  for (final type in remaining) {
+    final rakahs =
+        settings.sunnahDefaultRakahs[type.dbKey] ?? type.defaultRakahs;
+    await sunnahRepository.upsertRakahs(dateKey, type, rakahs, now: now);
+  }
+  await scheduler.cancelSunnahFollowup(dateKey, prayer);
+  if (remaining.contains(SunnahType.witr)) {
+    await scheduler.cancelTimedNafl(dateKey, SunnahType.witr);
+  }
+}
+
+Future<void> _handleMarkNaflDone({
+  required Map<String, dynamic> data,
+  required AppSettings settings,
+  required SunnahRepository sunnahRepository,
+  required ReminderSchedulerService scheduler,
+  required DateTime now,
+}) async {
+  final dateKey = data['dateKey'];
+  final sunnahKey = data['sunnah'];
+  if (dateKey is! String || sunnahKey is! String) return;
+  final type = SunnahType.tryFromDbKey(sunnahKey);
+  if (type == null || type.timedReminderIndex == null) return;
+
+  final existing = await sunnahRepository.getByDateKey(dateKey);
+  if (!existing.containsKey(type)) {
+    final rakahs =
+        settings.sunnahDefaultRakahs[type.dbKey] ?? type.defaultRakahs;
+    await sunnahRepository.upsertRakahs(dateKey, type, rakahs, now: now);
+  }
+  await scheduler.cancelTimedNafl(dateKey, type);
+}
+
+Future<void> _reschedule(
+  ReminderSchedulerService scheduler,
+  DateTime now,
+) async {
+  try {
+    await scheduler.rescheduleAll(now: now);
+  } catch (_) {
+    // Scheduling is best-effort in headless contexts.
+  }
+}
+
+Map<String, dynamic>? _decodeActionPayload(String? payload) {
+  if (payload == null) return null;
+  try {
+    final decoded = jsonDecode(payload);
+    if (decoded is! Map) return null;
+    return Map<String, dynamic>.from(decoded);
+  } catch (_) {
+    return null;
+  }
 }
 
 /// Periodic 12-hour Workmanager job that replenishes the rolling schedule.
@@ -93,6 +219,11 @@ void callbackDispatcher() {
 
     await PrayerReconciliationService().reconcile();
     await ReminderSchedulerService().rescheduleAll();
+    try {
+      await AutoBackupService().ensureDailyBackup();
+    } catch (_) {
+      // Automatic backup is best-effort in the periodic worker.
+    }
     return true;
   });
 }

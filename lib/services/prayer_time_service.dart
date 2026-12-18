@@ -18,6 +18,7 @@ class PrayerDayTimes {
     required this.maghrib,
     required this.isha,
     required this.middleOfTheNight,
+    required this.lastThirdOfTheNight,
     required this.tomorrowFajr,
   });
 
@@ -29,6 +30,7 @@ class PrayerDayTimes {
   final DateTime maghrib;
   final DateTime isha;
   final DateTime middleOfTheNight;
+  final DateTime lastThirdOfTheNight;
   final DateTime tomorrowFajr;
 
   DateTime startOf(PrayerType prayer) => switch (prayer) {
@@ -134,6 +136,7 @@ class PrayerTimeService {
       maghrib: today.maghrib,
       isha: today.isha,
       middleOfTheNight: sunnah.middleOfTheNight,
+      lastThirdOfTheNight: sunnah.lastThirdOfTheNight,
       tomorrowFajr: tomorrow.fajr,
     );
   }

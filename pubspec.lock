@@ -17,6 +17,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "5.15.0"
+  android_alarm_manager_plus:
+    dependency: "direct main"
+    description:
+      name: android_alarm_manager_plus
+      sha256: "2f76ecef8efadd370c8ad54f54290fd00d075c7c30ee4e1ec1c65be08484df4f"
+      url: "https://pub.dev"
+    source: hosted
+    version: "5.1.2"
   android_file_picker:
     dependency: transitive
     description:
@@ -897,6 +905,13 @@ packages:
       sha256: b8677376aa54f2d7c58280d5a007f9e8774f1968d1fb1c096adcb4792fba29bb
       url: "https://pub.dev"
     source: hosted
+    version: "1.0.0"
+  storage_info:
+    dependency: "direct main"
+    description:
+      path: "packages/storage_info"
+      relative: true
+    source: path
     version: "1.0.0"
   stream_channel:
     dependency: transitive

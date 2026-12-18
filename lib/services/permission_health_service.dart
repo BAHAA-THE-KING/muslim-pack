@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import 'storage_access_service.dart';
+
 /// Snapshot of the Android permissions that keep prayer reminders reliable.
 @immutable
 class PermissionHealth {
@@ -11,6 +13,7 @@ class PermissionHealth {
     required this.fullScreenIntent,
     required this.batteryUnrestricted,
     required this.location,
+    required this.storage,
   });
 
   final bool notifications;
@@ -18,6 +21,7 @@ class PermissionHealth {
   final bool fullScreenIntent;
   final bool batteryUnrestricted;
   final bool location;
+  final bool storage;
 
   bool get allCriticalGranted =>
       notifications && exactAlarms && batteryUnrestricted;
@@ -28,6 +32,7 @@ class PermissionHealth {
     fullScreenIntent: false,
     batteryUnrestricted: false,
     location: false,
+    storage: false,
   );
 }
 
@@ -49,6 +54,7 @@ class PermissionHealthService {
     } catch (_) {
       location = false;
     }
+    final storage = await const StorageAccessService().isGranted();
 
     return PermissionHealth(
       notifications: notification,
@@ -59,6 +65,7 @@ class PermissionHealthService {
       fullScreenIntent: notification,
       batteryUnrestricted: battery,
       location: location,
+      storage: storage,
     );
   }
 
@@ -90,6 +97,8 @@ class PermissionHealthService {
     final status = await Permission.locationWhenInUse.request();
     return status.isGranted;
   }
+
+  Future<bool> requestStorage() => const StorageAccessService().request();
 
   Future<void> openAppSettingsPage() => openAppSettings();
 

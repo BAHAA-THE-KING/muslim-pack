@@ -1,3 +1,4 @@
+import '../../core/constants/arabic_strings.dart';
 import '../../services/prayer_time_service.dart';
 import 'app_settings.dart';
 import 'enums.dart';
@@ -17,6 +18,21 @@ enum SunnahCategory {
 
 /// Where a Sunnah sits relative to the obligatory prayer timeline.
 enum SunnahTiming { beforeFard, afterFard, independent, occasional }
+
+/// A one-shot timed reminder window for an independent daily Nafl.
+class NaflWindow {
+  const NaflWindow({
+    required this.sunnah,
+    required this.dateKey,
+    required this.start,
+    required this.end,
+  });
+
+  final SunnahType sunnah;
+  final String dateKey;
+  final DateTime start;
+  final DateTime end;
+}
 
 /// Every tracked Sunnah / Nafl. The `dbKey` is what gets persisted in the
 /// `daily_sunnahs` table.
@@ -312,9 +328,28 @@ enum SunnahType {
   }
 }
 
+extension SunnahTypeTimedReminder on SunnahType {
+  /// Index in the 3_100_000 AlarmId range, or null for reminder-free types.
+  int? get timedReminderIndex => switch (this) {
+    SunnahType.ishraq => 0,
+    SunnahType.duha => 1,
+    SunnahType.witr => 2,
+    SunnahType.qiyam => 3,
+    _ => null,
+  };
+}
+
 /// Pure helper methods that answer the tracking rules.
 class SunnahCatalog {
   const SunnahCatalog._();
+
+  /// The four independently toggleable timed Nafl reminders.
+  static const List<SunnahType> timedReminderTypes = [
+    SunnahType.ishraq,
+    SunnahType.duha,
+    SunnahType.witr,
+    SunnahType.qiyam,
+  ];
 
   static List<SunnahType> get confirmedRawatib => [
     for (final type in SunnahType.values)
@@ -373,6 +408,81 @@ class SunnahCatalog {
       return a.index.compareTo(b.index);
     });
     return result;
+  }
+
+  /// Same order as [linkedForPrayer], minus anything already logged that day.
+  static List<SunnahType> remainingLinkedForPrayer(
+    PrayerType prayer,
+    AppSettings settings, {
+    required bool isFriday,
+    required Set<SunnahType> completed,
+  }) {
+    return [
+      for (final type in linkedForPrayer(
+        prayer,
+        settings,
+        isFriday: isFriday,
+      ))
+        if (!completed.contains(type)) type,
+    ];
+  }
+
+  /// Short Arabic clause such as `لا تنسَ: سنة الفجر القبلية`.
+  static String formatLinkedHint(
+    List<SunnahType> types, {
+    required bool isFriday,
+  }) {
+    if (types.isEmpty) return '';
+    final names = types
+        .map((type) => type.nameFor(isFriday: isFriday))
+        .join(ArabicStrings.sunnahListSeparator);
+    return '${ArabicStrings.sunnahHintPrefix} $names';
+  }
+
+  /// One-shot reminder window for a timed daily Nafl, or null when the type
+  /// has no timed reminder.
+  static NaflWindow? timedReminderWindow(
+    SunnahType type,
+    PrayerDayTimes times, {
+    required bool ishraqReminderEnabled,
+  }) {
+    switch (type) {
+      case SunnahType.ishraq:
+        return NaflWindow(
+          sunnah: type,
+          dateKey: times.dateKey,
+          start: times.sunrise.add(const Duration(minutes: 15)),
+          end: times.sunrise.add(const Duration(minutes: 45)),
+        );
+      case SunnahType.duha:
+        final start = times.sunrise.add(
+          Duration(minutes: ishraqReminderEnabled ? 45 : 20),
+        );
+        final end = times.dhuhr.subtract(const Duration(minutes: 15));
+        if (!end.isAfter(start)) return null;
+        return NaflWindow(
+          sunnah: type,
+          dateKey: times.dateKey,
+          start: start,
+          end: end,
+        );
+      case SunnahType.witr:
+        return NaflWindow(
+          sunnah: type,
+          dateKey: times.dateKey,
+          start: times.isha.add(const Duration(minutes: 10)),
+          end: times.tomorrowFajr,
+        );
+      case SunnahType.qiyam:
+        return NaflWindow(
+          sunnah: type,
+          dateKey: times.dateKey,
+          start: times.lastThirdOfTheNight,
+          end: times.tomorrowFajr,
+        );
+      default:
+        return null;
+    }
   }
 
   /// Confirmed Rawatib required to earn the top calendar tiers. On Fridays the

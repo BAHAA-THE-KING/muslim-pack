@@ -38,11 +38,25 @@ class DatabaseBackupService {
 
   Future<String> _tempBackupPath() async {
     final dir = await getTemporaryDirectory();
-    return p.join(dir.path, _backupFileName());
+    final now = DateTime.now();
+    final stamp = _stampFormat.format(now);
+    return p.join(
+      dir.path,
+      '${ArabicStrings.backupFilePrefix}_${stamp}_${now.microsecondsSinceEpoch}.db',
+    );
+  }
+
+  Future<void> markLastBackupAt(DateTime at) async {
+    await SettingsRepository(
+      database: _database,
+    ).setValue('last_backup_at', at.toIso8601String());
   }
 
   /// Creates a consistent snapshot using `VACUUM INTO`.
-  Future<String> createSnapshot({String? targetPath}) async {
+  Future<String> createSnapshot({
+    String? targetPath,
+    bool markAsLastBackup = true,
+  }) async {
     final db = await _database.database;
     final path = targetPath ?? await _tempBackupPath();
     final file = File(path);
@@ -63,9 +77,9 @@ class DatabaseBackupService {
       await source.copy(path);
     }
 
-    await SettingsRepository(
-      database: _database,
-    ).setValue('last_backup_at', DateTime.now().toIso8601String());
+    if (markAsLastBackup) {
+      await markLastBackupAt(DateTime.now());
+    }
     return path;
   }
 
@@ -114,6 +128,7 @@ class DatabaseBackupService {
       stagingPath,
       sourceLabel: picked.name,
       stagingPath: stagingPath,
+      deleteStagingOnRestore: true,
     );
   }
 
@@ -122,6 +137,8 @@ class DatabaseBackupService {
     String path, {
     String? sourceLabel,
     String? stagingPath,
+    String? sourcePath,
+    bool deleteStagingOnRestore = false,
   }) async {
     final file = File(path);
     if (!await file.exists()) {
@@ -210,6 +227,8 @@ class DatabaseBackupService {
         createdAt: createdAt,
         stagingPath: stagingPath ?? path,
         sourceLabel: sourceLabel,
+        sourcePath: sourcePath,
+        deleteStagingOnRestore: deleteStagingOnRestore,
       );
     } catch (_) {
       return BackupInspectionResult.invalid(
@@ -309,14 +328,30 @@ class DatabaseBackupService {
       // Scheduling failures must not fail a successful data restore.
     }
 
+    if (inspection.deleteStagingOnRestore) {
+      try {
+        final staged = File(stagingPath);
+        if (await staged.exists()) await staged.delete();
+      } catch (_) {
+        // Best-effort cleanup.
+      }
+    }
+
+    return restored;
+  }
+
+  /// Deletes only the temporary staging copy when a pending restore is
+  /// dismissed. Never deletes the source file.
+  Future<void> discardInspection(BackupInspectionResult inspection) async {
+    if (!inspection.deleteStagingOnRestore) return;
+    final stagingPath = inspection.stagingPath;
+    if (stagingPath == null) return;
     try {
       final staged = File(stagingPath);
       if (await staged.exists()) await staged.delete();
     } catch (_) {
       // Best-effort cleanup.
     }
-
-    return restored;
   }
 }
 

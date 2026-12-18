@@ -7,9 +7,11 @@ import '../core/utils/alarm_id.dart';
 import '../core/utils/date_keys.dart';
 import '../data/repositories/prayer_repository.dart';
 import '../data/repositories/settings_repository.dart';
+import '../data/repositories/sunnah_repository.dart';
 import '../domain/models/app_settings.dart';
 import '../domain/models/daily_prayer_entry.dart';
 import '../domain/models/enums.dart';
+import '../domain/models/sunnah_models.dart';
 import 'notification_service.dart';
 import 'prayer_time_service.dart';
 
@@ -18,16 +20,26 @@ class ReminderSchedulerService {
   ReminderSchedulerService({
     SettingsRepository? settingsRepository,
     PrayerRepository? prayerRepository,
+    SunnahRepository? sunnahRepository,
     NotificationService? notificationService,
   }) : _settingsRepository = settingsRepository ?? SettingsRepository(),
        _prayerRepository = prayerRepository ?? PrayerRepository(),
+       _sunnahRepository = sunnahRepository ?? SunnahRepository(),
        _notifications = notificationService ?? NotificationService.instance;
 
   final SettingsRepository _settingsRepository;
   final PrayerRepository _prayerRepository;
+  final SunnahRepository _sunnahRepository;
   final NotificationService _notifications;
 
   static const Duration _horizon = Duration(hours: 30);
+  static const Duration _minTimeout = Duration(seconds: 30);
+
+  /// Catch-up shows must happen once per process while the window is active.
+  static final Set<int> _shownTimedNaflIds = <int>{};
+
+  /// Clears the in-process catch-up guard (used by tests).
+  static void resetTimedNaflShowCache() => _shownTimedNaflIds.clear();
 
   Future<void> rescheduleAll({DateTime? now}) async {
     final instant = now ?? DateTime.now();
@@ -52,6 +64,11 @@ class ReminderSchedulerService {
             entry.status == PrayerStatus.qadaDone)
           '${entry.dateKey}|${entry.prayer.dbKey}',
     };
+    final sunnahEntries = await _sunnahRepository.getBetween(startKey, endKey);
+    final completedSunnahs = <String, Set<SunnahType>>{
+      for (final entry in sunnahEntries.entries)
+        entry.key: entry.value.keys.toSet(),
+    };
 
     await _notifications.cancelAllPending();
 
@@ -68,12 +85,40 @@ class ReminderSchedulerService {
           PrayerAlertMode.notification;
       if (mode == PrayerAlertMode.silent) continue;
 
+      final isFriday =
+          DateKeys.fromDateKey(window.dateKey).weekday == DateTime.friday;
+      final completedForDay =
+          completedSunnahs[window.dateKey] ?? const <SunnahType>{};
+      final remaining = settings.sunnahEnabled
+          ? SunnahCatalog.remainingLinkedForPrayer(
+              window.prayer,
+              settings,
+              isFriday: isFriday,
+              completed: completedForDay,
+            )
+          : const <SunnahType>[];
+      final preRemaining = <SunnahType>[
+        for (final type in remaining)
+          if (type.timing == SunnahTiming.beforeFard) type,
+      ];
+      final preHint = SunnahCatalog.formatLinkedHint(
+        preRemaining,
+        isFriday: isFriday,
+      );
+      final fullHint = SunnahCatalog.formatLinkedHint(
+        remaining,
+        isFriday: isFriday,
+      );
+
       // Optional pre-adhan reminder.
       if (settings.preReminderMinutes > 0) {
         final preTime = window.startAt.subtract(
           Duration(minutes: settings.preReminderMinutes),
         );
         if (preTime.isAfter(instant) && preTime.isBefore(horizonEnd)) {
+          final baseBody = ArabicStrings.notifPreBody
+              .replaceFirst('%s', settings.preReminderMinutes.toString())
+              .replaceFirst('%s', window.prayer.nameAr);
           await _notifications.scheduleNag(
             id: AlarmId.build(
               window.dateKey,
@@ -85,9 +130,7 @@ class ReminderSchedulerService {
               '%s',
               window.prayer.nameAr,
             ),
-            body: ArabicStrings.notifPreBody
-                .replaceFirst('%s', settings.preReminderMinutes.toString())
-                .replaceFirst('%s', window.prayer.nameAr),
+            body: preHint.isEmpty ? baseBody : '$baseBody\n$preHint',
             payload: jsonEncode({
               'action': 'prayer_pre',
               'dateKey': window.dateKey,
@@ -117,6 +160,10 @@ class ReminderSchedulerService {
               ? slotTime.add(interval)
               : window.nagCutoffAt;
           final timeout = nextBoundary.difference(slotTime);
+          final baseBody = ArabicStrings.notifNagBody.replaceFirst(
+            '%s',
+            window.prayer.nameAr,
+          );
           await _notifications.scheduleNag(
             id: AlarmId.build(window.dateKey, window.prayer, slot),
             when: slotTime,
@@ -124,19 +171,14 @@ class ReminderSchedulerService {
               '%s',
               window.prayer.nameAr,
             ),
-            body: ArabicStrings.notifNagBody.replaceFirst(
-              '%s',
-              window.prayer.nameAr,
-            ),
+            body: fullHint.isEmpty ? baseBody : '$baseBody\n$fullHint',
             payload: jsonEncode({
               'action': 'prayer_nag',
               'dateKey': window.dateKey,
               'prayer': window.prayer.dbKey,
               'slot': slot,
             }),
-            timeout: timeout < const Duration(seconds: 30)
-                ? const Duration(seconds: 30)
-                : timeout,
+            timeout: timeout < _minTimeout ? _minTimeout : timeout,
           );
         } else if (mode == PrayerAlertMode.fullscreenAlarm) {
           if (fullscreenCandidate == null ||
@@ -145,6 +187,7 @@ class ReminderSchedulerService {
               window: window,
               slot: slot,
               time: slotTime,
+              hint: fullHint,
             );
           }
           // Only the earliest fullscreen alarm is armed at a time.
@@ -154,7 +197,100 @@ class ReminderSchedulerService {
     }
 
     await _armFullscreenCandidate(fullscreenCandidate, settings);
+    await _scheduleTimedNafl(
+      settings: settings,
+      timeService: timeService,
+      instant: instant,
+      horizonEnd: horizonEnd,
+      completedSunnahs: completedSunnahs,
+    );
   }
+
+  Future<void> _scheduleTimedNafl({
+    required AppSettings settings,
+    required PrayerTimeService timeService,
+    required DateTime instant,
+    required DateTime horizonEnd,
+    required Map<String, Set<SunnahType>> completedSunnahs,
+  }) async {
+    if (!settings.sunnahEnabled) return;
+    final firstDay = DateKeys.normalizeDay(
+      instant.subtract(const Duration(days: 1)),
+    );
+    final lastDay = DateKeys.normalizeDay(horizonEnd);
+    var cursor = firstDay;
+    while (!cursor.isAfter(lastDay)) {
+      final times = timeService.timesFor(cursor);
+      final dateKey = times.dateKey;
+      final completed = completedSunnahs[dateKey] ?? const <SunnahType>{};
+      for (final type in SunnahCatalog.timedReminderTypes) {
+        if (!_timedReminderEnabled(settings, type)) continue;
+        if (settings.sunnahDisabledKeys.contains(type.dbKey)) continue;
+        if (completed.contains(type)) continue;
+        final window = SunnahCatalog.timedReminderWindow(
+          type,
+          times,
+          ishraqReminderEnabled: settings.sunnahRemindIshraq,
+        );
+        if (window == null) continue;
+        if (!window.end.isAfter(instant)) continue;
+        if (window.start.isAfter(horizonEnd)) continue;
+        final index = type.timedReminderIndex;
+        if (index == null) continue;
+
+        final id = AlarmId.timedNafl(dateKey, index);
+        final payload = jsonEncode({
+          'action': 'nafl_reminder',
+          'dateKey': dateKey,
+          'sunnah': type.dbKey,
+        });
+        final title = ArabicStrings.notifSunnahTimedTitle.replaceFirst(
+          '%s',
+          type.nameAr,
+        );
+        final body = ArabicStrings.notifSunnahTimedBody.replaceFirst(
+          '%s',
+          type.nameAr,
+        );
+        if (window.start.isAfter(instant)) {
+          await _notifications.scheduleSunnah(
+            id: id,
+            when: window.start,
+            title: title,
+            body: body,
+            payload: payload,
+            action: SunnahReminderAction.markNaflDone,
+            timeout: _atLeastMinTimeout(window.end.difference(window.start)),
+          );
+        } else {
+          if (_shownTimedNaflIds.contains(id)) continue;
+          _shownTimedNaflIds.add(id);
+          await _notifications.showSunnah(
+            id: id,
+            title: title,
+            body: body,
+            payload: payload,
+            action: SunnahReminderAction.markNaflDone,
+            timeout: _atLeastMinTimeout(window.end.difference(instant)),
+          );
+        }
+      }
+      cursor = cursor.add(const Duration(days: 1));
+    }
+  }
+
+  bool _timedReminderEnabled(AppSettings settings, SunnahType type) {
+    return switch (type) {
+      SunnahType.ishraq => settings.sunnahRemindIshraq,
+      SunnahType.duha => settings.sunnahRemindDuha,
+      SunnahType.witr => settings.sunnahRemindWitr,
+      SunnahType.qiyam => settings.sunnahRemindQiyam,
+      _ => false,
+    };
+  }
+
+  Duration _atLeastMinTimeout(Duration value) =>
+      value < _minTimeout ? _minTimeout : value;
 
   Future<void> _armFullscreenCandidate(
     _AlarmCandidate? candidate,
@@ -169,6 +305,12 @@ class ReminderSchedulerService {
       if (candidate == null) return;
 
       final window = candidate.window;
+      final baseBody = candidate.slot == 0
+          ? ArabicStrings.alarmBody
+          : ArabicStrings.alarmReminderNumber.replaceFirst(
+              '%s',
+              (candidate.slot + 1).toString(),
+            );
       await Alarm.set(
         alarmSettings: AlarmSettings(
           id: AlarmId.build(
@@ -183,12 +325,9 @@ class ReminderSchedulerService {
               '%s',
               window.prayer.nameAr,
             ),
-            body: candidate.slot == 0
-                ? ArabicStrings.alarmBody
-                : ArabicStrings.alarmReminderNumber.replaceFirst(
-                    '%s',
-                    (candidate.slot + 1).toString(),
-                  ),
+            body: candidate.hint.isEmpty
+                ? baseBody
+                : '$baseBody\n${candidate.hint}',
             stopButton: ArabicStrings.alarmSnoozeButton.replaceFirst(
               '%s',
               settings.repeatIntervalMinutes.toString(),
@@ -218,6 +357,55 @@ class ReminderSchedulerService {
     } catch (_) {
       // Alarm scheduling may be unavailable on non-Android test hosts.
     }
+  }
+
+  Future<void> _maybeShowSunnahFollowup(
+    String dateKey,
+    PrayerType prayer,
+    DateTime instant,
+  ) async {
+    final settings = await _settingsRepository.getSettings();
+    if (!settings.sunnahEnabled) return;
+    final mode =
+        settings.prayerAlertModes[prayer] ?? PrayerAlertMode.notification;
+    if (mode == PrayerAlertMode.silent) return;
+
+    final isFriday =
+        DateKeys.fromDateKey(dateKey).weekday == DateTime.friday;
+    final completed = (await _sunnahRepository.getByDateKey(dateKey))
+        .keys
+        .toSet();
+    final remaining = SunnahCatalog.remainingLinkedForPrayer(
+      prayer,
+      settings,
+      isFriday: isFriday,
+      completed: completed,
+    );
+    if (remaining.isEmpty) return;
+
+    final window = PrayerTimeService(settings).getWindow(dateKey, prayer);
+    final names = remaining
+        .map((type) => type.nameFor(isFriday: isFriday))
+        .join(ArabicStrings.sunnahListSeparator);
+    await _notifications.showSunnah(
+      id: AlarmId.followup(dateKey, prayer),
+      title: ArabicStrings.notifSunnahFollowupTitle.replaceFirst(
+        '%s',
+        prayer.nameAr,
+      ),
+      body: ArabicStrings.notifSunnahFollowupBody
+          .replaceFirst('%s', prayer.nameAr)
+          .replaceFirst('%s', names),
+      payload: jsonEncode({
+        'action': 'sunnah_followup',
+        'dateKey': dateKey,
+        'prayer': prayer.dbKey,
+      }),
+      action: SunnahReminderAction.markSunnahsDone,
+      timeout: _atLeastMinTimeout(
+        window.missedCutoffAt.difference(instant),
+      ),
+    );
   }
 
   /// Cancels every notification and alarm belonging to a `(dateKey, prayer)`.
@@ -262,15 +450,97 @@ class ReminderSchedulerService {
     }
   }
 
+  Future<void> cancelSunnahFollowup(String dateKey, PrayerType prayer) async {
+    try {
+      await _notifications.cancel(AlarmId.followup(dateKey, prayer));
+    } catch (_) {
+      // Plugin may be unavailable.
+    }
+  }
+
+  Future<void> cancelTimedNafl(String dateKey, SunnahType type) async {
+    final index = type.timedReminderIndex;
+    if (index == null) return;
+    final id = AlarmId.timedNafl(dateKey, index);
+    _shownTimedNaflIds.remove(id);
+    try {
+      await _notifications.cancel(id);
+    } catch (_) {
+      // Plugin may be unavailable.
+    }
+  }
+
   /// Convenience used after marking a prayer done: cancels its remaining
-  /// slots and rebuilds the rolling horizon.
+  /// slots, posts the Sunnah follow-up when needed, and rebuilds the horizon.
   Future<void> onPrayerCompleted(
     String dateKey,
     PrayerType prayer, {
     DateTime? now,
   }) async {
+    final instant = now ?? DateTime.now();
     await cancelPrayerReminders(dateKey, prayer);
-    await rescheduleAll(now: now);
+    try {
+      await _maybeShowSunnahFollowup(dateKey, prayer, instant);
+    } catch (_) {
+      // Follow-up delivery is best-effort.
+    }
+    await rescheduleAll(now: instant);
+  }
+
+  /// Called after a Sunnah is logged, un-logged, or edited in-app. Cancels the
+  /// matching timed/follow-up reminder and rebuilds the rolling schedule.
+  Future<void> onSunnahChanged(
+    String dateKey,
+    SunnahType sunnah, {
+    DateTime? now,
+  }) async {
+    final instant = now ?? DateTime.now();
+    final settings = await _settingsRepository.getSettings();
+    final isFriday =
+        DateKeys.fromDateKey(dateKey).weekday == DateTime.friday;
+    final completed = (await _sunnahRepository.getByDateKey(dateKey))
+        .keys
+        .toSet();
+
+    if (!completed.contains(sunnah)) {
+      // Un-logged: the next pass may re-arm its timed reminder.
+      await rescheduleAll(now: instant);
+      return;
+    }
+
+    if (sunnah.timedReminderIndex != null) {
+      await cancelTimedNafl(dateKey, sunnah);
+      if (sunnah == SunnahType.witr || sunnah == SunnahType.qiyam) {
+        final todayTimes = PrayerTimeService(settings).timesFor(instant);
+        if (instant.isBefore(todayTimes.fajr)) {
+          final yesterdayKey = DateKeys.toDateKey(
+            DateKeys.normalizeDay(
+              instant,
+            ).subtract(const Duration(days: 1)),
+          );
+          await cancelTimedNafl(yesterdayKey, sunnah);
+        }
+      }
+    }
+
+    final linkedPrayers = <PrayerType>{
+      if (sunnah.linkedPrayer != null) sunnah.linkedPrayer!,
+      if (sunnah == SunnahType.witr && settings.sunnahShowWitrAfterIsha)
+        PrayerType.isha,
+    };
+    for (final prayer in linkedPrayers) {
+      final remaining = SunnahCatalog.remainingLinkedForPrayer(
+        prayer,
+        settings,
+        isFriday: isFriday,
+        completed: completed,
+      );
+      if (remaining.isEmpty) {
+        await cancelSunnahFollowup(dateKey, prayer);
+      }
+    }
+
+    await rescheduleAll(now: instant);
   }
 }
 
@@ -279,9 +549,11 @@ class _AlarmCandidate {
     required this.window,
     required this.slot,
     required this.time,
+    required this.hint,
   });
 
   final ComputedPrayerWindow window;
   final int slot;
   final DateTime time;
+  final String hint;
 }

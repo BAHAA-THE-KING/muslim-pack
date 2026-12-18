@@ -319,6 +319,7 @@ void main() {
       maghrib: at(19, 0),
       isha: at(20, 30),
       middleOfTheNight: DateTime(2026, 6, 13, 0, 15),
+      lastThirdOfTheNight: DateTime(2026, 6, 13, 2, 40),
       tomorrowFajr: DateTime(2026, 6, 13, 4, 0),
     );
     final yesterday = PrayerDayTimes(
@@ -330,6 +331,7 @@ void main() {
       maghrib: DateTime(2026, 6, 11, 19, 0),
       isha: DateTime(2026, 6, 11, 20, 30),
       middleOfTheNight: DateTime(2026, 6, 12, 0, 15),
+      lastThirdOfTheNight: DateTime(2026, 6, 12, 2, 40),
       tomorrowFajr: DateTime(2026, 6, 12, 4, 0),
     );
 
