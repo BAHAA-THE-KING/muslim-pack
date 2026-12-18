@@ -14,6 +14,7 @@ import '../../features/settings/settings_screen.dart';
 import '../../features/today/today_screen.dart';
 import '../../providers/app_providers.dart';
 import '../../services/notification_service.dart';
+import '../../services/prayer_widget_service.dart';
 
 class MainShell extends ConsumerStatefulWidget {
   const MainShell({super.key});
@@ -35,11 +36,26 @@ class _MainShellState extends ConsumerState<MainShell>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     NotificationService.onActionHandled = _refreshAfterNotificationAction;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrap());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _bootstrap();
+      _consumeWidgetOpen();
+      _syncWidget();
+    });
     _minuteTimer = Timer.periodic(const Duration(minutes: 1), (_) {
       if (!mounted) return;
       ref.read(todayProvider.notifier).refresh();
     });
+  }
+
+  Future<void> _syncWidget() async {
+    final state = ref.read(todayProvider).value;
+    if (state != null) await PrayerWidgetService.sync(state);
+  }
+
+  Future<void> _consumeWidgetOpen() async {
+    if (!await PrayerWidgetService.consumeTodayOpen()) return;
+    if (!mounted) return;
+    setState(() => _index = 0);
   }
 
   @override
@@ -186,6 +202,8 @@ class _MainShellState extends ConsumerState<MainShell>
     super.didChangeAppLifecycleState(state);
     if (state == AppLifecycleState.resumed) {
       _bootstrap();
+      _consumeWidgetOpen();
+      _syncWidget();
     }
   }
 
@@ -212,6 +230,10 @@ class _MainShellState extends ConsumerState<MainShell>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(todayProvider, (previous, next) {
+      final state = next.value;
+      if (state != null) unawaited(_syncWidget());
+    });
     ref.listen(alarmRingingProvider, (previous, next) {
       final set = next.value;
       if (set == null || set.alarms.isEmpty) return;

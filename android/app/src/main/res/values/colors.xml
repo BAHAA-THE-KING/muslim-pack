@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="prayer_widget_header">#FF0D47A1</color>
+    <color name="prayer_widget_accent">#FFFFFFFF</color>
+    <color name="prayer_widget_done">#FF66BB6A</color>
+    <color name="prayer_widget_missed">#FFFF8A80</color>
+    <color name="prayer_widget_upcoming">#FFE0E0E0</color>
+    <color name="prayer_widget_next">#66FFFFFF</color>
+</resources>
