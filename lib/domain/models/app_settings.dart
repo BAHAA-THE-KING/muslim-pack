@@ -46,6 +46,7 @@ class AppSettings {
     required this.calendarTierStylesEnabled,
     required this.autoBackupEnabled,
     required this.autoBackupPermissionPromptShown,
+    required this.useShamiMonthNames,
   });
 
   final bool onboarded;
@@ -84,6 +85,10 @@ class AppSettings {
   final bool calendarTierStylesEnabled;
   final bool autoBackupEnabled;
   final bool autoBackupPermissionPromptShown;
+
+  /// Use Levantine month names (كانون الأول) instead of the transliterated
+  /// `ar` locale names (ديسمبر).
+  final bool useShamiMonthNames;
 
   static Map<PrayerType, int> defaultAdjustments() => {
     for (final prayer in PrayerType.values) prayer: 0,
@@ -137,6 +142,7 @@ class AppSettings {
       calendarTierStylesEnabled: true,
       autoBackupEnabled: true,
       autoBackupPermissionPromptShown: false,
+      useShamiMonthNames: true,
     );
   }
 
@@ -180,6 +186,7 @@ class AppSettings {
     'calendar_tier_styles_enabled': 'true',
     'auto_backup_enabled': 'true',
     'auto_backup_permission_prompt_shown': 'false',
+    'use_shami_month_names': 'true',
   };
 
   Color get seedColor => ThemePresets.hexToColor(themeSeedHex);
@@ -232,6 +239,7 @@ class AppSettings {
     bool? calendarTierStylesEnabled,
     bool? autoBackupEnabled,
     bool? autoBackupPermissionPromptShown,
+    bool? useShamiMonthNames,
   }) {
     return AppSettings(
       onboarded: onboarded ?? this.onboarded,
@@ -281,6 +289,7 @@ class AppSettings {
       autoBackupPermissionPromptShown:
           autoBackupPermissionPromptShown ??
           this.autoBackupPermissionPromptShown,
+      useShamiMonthNames: useShamiMonthNames ?? this.useShamiMonthNames,
     );
   }
 
@@ -331,6 +340,7 @@ class AppSettings {
       'auto_backup_enabled': autoBackupEnabled.toString(),
       'auto_backup_permission_prompt_shown':
           autoBackupPermissionPromptShown.toString(),
+      'use_shami_month_names': useShamiMonthNames.toString(),
     };
   }
 
@@ -506,6 +516,10 @@ class AppSettings {
       autoBackupPermissionPromptShown: _bool(
         merged['auto_backup_permission_prompt_shown'],
         defaults.autoBackupPermissionPromptShown,
+      ),
+      useShamiMonthNames: _bool(
+        merged['use_shami_month_names'],
+        defaults.useShamiMonthNames,
       ),
     );
   }

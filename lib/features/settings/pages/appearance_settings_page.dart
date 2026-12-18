@@ -131,6 +131,16 @@ class AppearanceSettingsPage extends ConsumerWidget {
                     .read(settingsProvider.notifier)
                     .setCalendarTierStylesEnabled(value),
               ),
+              const Divider(height: 1),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text(ArabicStrings.shamiMonthNamesToggle),
+                subtitle: const Text(ArabicStrings.shamiMonthNamesDesc),
+                value: settings.useShamiMonthNames,
+                onChanged: (value) => ref
+                    .read(settingsProvider.notifier)
+                    .setUseShamiMonthNames(value),
+              ),
             ],
           ),
         ],

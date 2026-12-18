@@ -120,6 +120,9 @@ class ArabicStrings {
   static const calendarTitle = 'التقويم';
   static const goToToday = 'اليوم';
   static const pickMonth = 'اختيار شهر';
+  static const shamiMonthNamesToggle = 'أسماء الأشهر الشامية';
+  static const shamiMonthNamesDesc =
+      'كانون الأول، كانون الثاني، تشرين الأول بدلاً من ديسمبر، يناير، أكتوبر';
   static const summaryOnTime = 'في وقتها';
   static const summaryQada = 'مقضية';
   static const summaryMissed = 'فائتة غير مقضية';

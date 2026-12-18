@@ -2,12 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart' hide TextDirection;
 
 import '../../core/constants/arabic_strings.dart';
 import '../../core/theme/prayer_status_colors.dart';
 import '../../core/utils/date_keys.dart';
 import '../../core/utils/hijri_converter.dart';
+import '../../core/utils/month_names.dart';
 import '../../domain/models/daily_prayer_entry.dart';
 import '../../domain/models/day_timespan.dart';
 import '../../domain/models/enums.dart';
@@ -50,7 +50,10 @@ class _TodayBody extends ConsumerWidget {
       now,
       offsetDays: state.settings.hijriOffsetDays,
     );
-    final gregorian = DateFormat('EEEE، d MMMM y', 'ar').format(now);
+    final gregorian = GregorianMonthNames.formatFullDate(
+      now,
+      useShamiNames: state.settings.useShamiMonthNames,
+    );
 
     return RefreshIndicator(
       onRefresh: () async {

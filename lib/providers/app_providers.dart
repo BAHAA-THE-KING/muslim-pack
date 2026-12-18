@@ -410,6 +410,15 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
     );
   }
 
+  Future<void> setUseShamiMonthNames(bool value) {
+    final current = state.value;
+    if (current == null) return Future.value();
+    return _persist(
+      current.copyWith(useShamiMonthNames: value),
+      reschedule: false,
+    );
+  }
+
   Future<void> setAutoBackupEnabled(bool value) async {
     final current = state.value;
     if (current == null) return;

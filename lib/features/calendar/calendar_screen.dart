@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import '../../core/constants/arabic_strings.dart';
 import '../../core/theme/calendar_tier_styles.dart';
 import '../../core/theme/prayer_status_colors.dart';
 import '../../core/utils/date_keys.dart';
 import '../../core/utils/hijri_converter.dart';
+import '../../core/utils/month_names.dart';
 import '../../domain/models/calendar_day_tier.dart';
 import '../../domain/models/enums.dart';
 import '../../providers/app_providers.dart';
@@ -139,7 +139,10 @@ class _CalendarBodyState extends ConsumerState<_CalendarBody>
   Widget build(BuildContext context) {
     final state = widget.state;
     final theme = Theme.of(context);
-    final monthTitle = DateFormat('MMMM y', 'ar').format(state.month);
+    final monthTitle = GregorianMonthNames.formatMonthYear(
+      state.month,
+      useShamiNames: state.settings.useShamiMonthNames,
+    );
     final first = DateKeys.firstDayOfMonth(state.month);
     final last = DateKeys.lastDayOfMonth(state.month);
     final h1 = HijriDate.fromGregorian(
