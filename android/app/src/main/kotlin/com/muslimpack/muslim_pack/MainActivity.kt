@@ -31,7 +31,7 @@ class MainActivity : FlutterActivity() {
                     if (json == null) {
                         result.error("NO_JSON", "Missing prayer widget snapshot", null)
                     } else {
-                        PrayerWidgetProvider.saveSnapshot(applicationContext, json)
+                        PrayerWidgetProvider.saveSnapshotAsync(applicationContext, json)
                         result.success(true)
                     }
                 }

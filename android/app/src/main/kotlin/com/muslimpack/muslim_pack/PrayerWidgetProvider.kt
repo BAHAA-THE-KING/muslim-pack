@@ -210,17 +210,20 @@ class PrayerWidgetProvider : AppWidgetProvider() {
         val radius = 16f * density
 
         val generation = System.currentTimeMillis()
+        val wallSec = ((generation / 1000L) % 86_400L).toFloat()
         val dir = File(context.cacheDir, "widget_scene").apply { mkdirs() }
         val progress = PrayerWidgetSceneRenderer.progressNow()
 
         for (i in 0 until FRAME_COUNT) {
             val viewId = frameId(i)
+            val loopPhase = i / FRAME_COUNT.toFloat()
             val rendered = PrayerWidgetSceneRenderer.render(
                 width = size.widthPx,
                 height = size.heightPx,
                 density = density,
                 progress = progress,
-                motion = i / FRAME_COUNT.toFloat(),
+                elapsedSec = wallSec + loopPhase * PrayerWidgetSceneRenderer.LOOP_SECONDS,
+                loopPhase = loopPhase,
             )
             val rounded = roundScene(rendered, radius.coerceAtLeast(8f))
             val file = File(dir, "w${appWidgetId}_${generation}_$i.png")
@@ -266,7 +269,7 @@ class PrayerWidgetProvider : AppWidgetProvider() {
         val minH = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT) ?: 0
         val maxH = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT) ?: 0
         val widthDp = max(minW, maxW).takeIf { it > 0 } ?: 320
-        val heightDp = max(minH, maxH).takeIf { it > 0 } ?: 140
+        val heightDp = max(minH, maxH).takeIf { it > 0 } ?: 180
         val width = (widthDp * density).toInt().coerceIn(200, metrics.widthPixels.coerceAtLeast(200))
         val height = (heightDp * density).toInt().coerceIn(120, metrics.heightPixels.coerceAtLeast(120))
         return SceneSize(widthDp = widthDp, widthPx = width, heightPx = height)
@@ -380,6 +383,21 @@ class PrayerWidgetProvider : AppWidgetProvider() {
             refreshAll(context)
         }
 
+        /**
+         * Persist the latest prayer snapshot immediately, then redraw widgets
+         * on the background worker so the Flutter UI thread is not blocked.
+         */
+        fun saveSnapshotAsync(context: Context, json: String) {
+            val app = context.applicationContext
+            app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_SNAPSHOT, json)
+                .apply()
+            worker.execute {
+                runCatching { refreshAll(app) }
+            }
+        }
+
         /** Last snapshot written by Dart, or null when the app never synced. */
         fun readSnapshot(context: Context): JSONObject? {
             val raw = context
@@ -388,8 +406,8 @@ class PrayerWidgetProvider : AppWidgetProvider() {
             return runCatching { JSONObject(raw) }.getOrNull()
         }
 
-        private const val FRAME_COUNT = 12
-        private const val FLIP_INTERVAL_MS = 375
+        private const val FRAME_COUNT = 16
+        private const val FLIP_INTERVAL_MS = 300
         private val worker = Executors.newSingleThreadExecutor()
 
         private fun fileAuthority(context: Context) = "${context.packageName}.widgetscene"
@@ -406,7 +424,11 @@ class PrayerWidgetProvider : AppWidgetProvider() {
             8 -> R.id.widget_scene_8
             9 -> R.id.widget_scene_9
             10 -> R.id.widget_scene_10
-            else -> R.id.widget_scene_11
+            11 -> R.id.widget_scene_11
+            12 -> R.id.widget_scene_12
+            13 -> R.id.widget_scene_13
+            14 -> R.id.widget_scene_14
+            else -> R.id.widget_scene_15
         }
 
         private fun grantSceneUri(context: Context, uri: Uri) {

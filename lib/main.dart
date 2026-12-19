@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:alarm/alarm.dart';
 import 'package:android_alarm_manager_plus/android_alarm_manager_plus.dart';
 import 'package:flutter/material.dart';
@@ -44,13 +46,25 @@ Future<void> main() async {
     // Alarm initialization is best-effort on unsupported hosts.
   }
 
-  await Workmanager().initialize(callbackDispatcher);
-  await Workmanager().registerPeriodicTask(
-    kReplenishUniqueName,
-    kReplenishTaskName,
-    frequency: const Duration(hours: 12),
-    existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
+  runApp(
+    const ProviderScope(
+      child: _DeferredStartup(child: MuslimPackApp()),
+    ),
   );
+}
+
+Future<void> _initDeferredServices() async {
+  try {
+    await Workmanager().initialize(callbackDispatcher);
+    await Workmanager().registerPeriodicTask(
+      kReplenishUniqueName,
+      kReplenishTaskName,
+      frequency: const Duration(hours: 12),
+      existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
+    );
+  } catch (_) {
+    // Background replenishment is best-effort after the first frame.
+  }
 
   try {
     await AndroidAlarmManager.initialize();
@@ -58,8 +72,28 @@ Future<void> main() async {
   } catch (_) {
     // Exact midnight scheduling is best-effort during startup.
   }
+}
 
-  runApp(const ProviderScope(child: MuslimPackApp()));
+class _DeferredStartup extends StatefulWidget {
+  const _DeferredStartup({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_DeferredStartup> createState() => _DeferredStartupState();
+}
+
+class _DeferredStartupState extends State<_DeferredStartup> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_initDeferredServices());
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 class MuslimPackApp extends ConsumerWidget {

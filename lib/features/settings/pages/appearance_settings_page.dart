@@ -120,7 +120,7 @@ class AppearanceSettingsPage extends ConsumerWidget {
                 ),
               ),
               const Divider(height: 28),
-              const _HeroSceneSection(),
+              _HeroSceneSection(animated: settings.heroSceneAnimated),
               const Divider(height: 28),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
@@ -255,7 +255,9 @@ class _AppearanceSection extends ConsumerWidget {
 }
 
 class _HeroSceneSection extends StatelessWidget {
-  const _HeroSceneSection();
+  const _HeroSceneSection({required this.animated});
+
+  final bool animated;
 
   @override
   Widget build(BuildContext context) {
@@ -279,17 +281,23 @@ class _HeroSceneSection extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         SizedBox(
-          height: 150,
+          height: 180,
           child: HeroSceneBackground(
             progress: progress,
+            animated: animated,
             borderRadius: BorderRadius.circular(16),
-            child: Center(
-              child: Text(
-                ArabicStrings.heroScenePreview,
-                style: TextStyle(
-                  color: dayCycleForeground(progress),
-                  fontWeight: FontWeight.w800,
-                  fontSize: 16,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Align(
+                alignment: AlignmentDirectional.topStart,
+                child: Text(
+                  ArabicStrings.heroScenePreview,
+                  style: TextStyle(
+                    color: dayCycleForeground(progress),
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                    shadows: dayCycleTextShadows,
+                  ),
                 ),
               ),
             ),

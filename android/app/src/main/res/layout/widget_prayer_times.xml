@@ -3,7 +3,7 @@
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_card_background"
+    android:background="@android:color/transparent"
     android:layoutDirection="rtl">
 
     <ViewFlipper
@@ -11,7 +11,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:autoStart="true"
-        android:flipInterval="375"
+        android:flipInterval="300"
         android:animateFirstView="false">
 
         <ImageView
@@ -109,6 +109,38 @@
             android:contentDescription="@null"
             android:scaleType="fitXY"
             android:src="@drawable/widget_card_background" />
+
+        <ImageView
+            android:id="@+id/widget_scene_12"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_card_background" />
+
+        <ImageView
+            android:id="@+id/widget_scene_13"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_card_background" />
+
+        <ImageView
+            android:id="@+id/widget_scene_14"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_card_background" />
+
+        <ImageView
+            android:id="@+id/widget_scene_15"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_card_background" />
     </ViewFlipper>
 
     <LinearLayout
@@ -132,6 +164,10 @@
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:maxLines="1"
+                android:shadowColor="#B3000000"
+                android:shadowDx="0"
+                android:shadowDy="1"
+                android:shadowRadius="4"
                 android:text="@string/prayer_widget_title"
                 android:textColor="#FFFFFFFF"
                 android:textSize="13sp"
@@ -143,6 +179,10 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
+                android:shadowColor="#B3000000"
+                android:shadowDx="0"
+                android:shadowDy="1"
+                android:shadowRadius="4"
                 android:textColor="#FFFFFFFF"
                 android:textSize="11sp" />
         </LinearLayout>

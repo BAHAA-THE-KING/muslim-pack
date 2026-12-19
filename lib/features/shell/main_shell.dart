@@ -26,10 +26,12 @@ class MainShell extends ConsumerStatefulWidget {
 class _MainShellState extends ConsumerState<MainShell>
     with WidgetsBindingObserver {
   int _index = 0;
+  final Set<int> _visitedTabs = <int>{0};
   bool _alarmRouteOpen = false;
   bool _permissionPromptOpen = false;
   bool _bootstrapping = false;
   Timer? _minuteTimer;
+  Timer? _widgetSyncDebounce;
 
   @override
   void initState() {
@@ -37,13 +39,23 @@ class _MainShellState extends ConsumerState<MainShell>
     WidgetsBinding.instance.addObserver(this);
     NotificationService.onActionHandled = _refreshAfterNotificationAction;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _bootstrap();
       _consumeWidgetOpen();
-      _syncWidget();
+      _scheduleWidgetSync();
+      Future<void>.delayed(const Duration(milliseconds: 350), () {
+        if (mounted) unawaited(_bootstrap());
+      });
     });
     _minuteTimer = Timer.periodic(const Duration(minutes: 1), (_) {
       if (!mounted) return;
       ref.read(todayProvider.notifier).refresh();
+    });
+  }
+
+  void _scheduleWidgetSync() {
+    _widgetSyncDebounce?.cancel();
+    _widgetSyncDebounce = Timer(const Duration(milliseconds: 400), () {
+      if (!mounted) return;
+      unawaited(_syncWidget());
     });
   }
 
@@ -61,6 +73,7 @@ class _MainShellState extends ConsumerState<MainShell>
   @override
   void dispose() {
     _minuteTimer?.cancel();
+    _widgetSyncDebounce?.cancel();
     NotificationService.onActionHandled = null;
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -69,8 +82,12 @@ class _MainShellState extends ConsumerState<MainShell>
   void _refreshAfterNotificationAction() {
     if (!mounted) return;
     ref.read(todayProvider.notifier).refresh();
-    ref.read(calendarProvider.notifier).refresh();
-    ref.read(qadaProvider.notifier).refresh();
+    if (_visitedTabs.contains(1)) {
+      ref.read(calendarProvider.notifier).refresh();
+    }
+    if (_visitedTabs.contains(2)) {
+      ref.read(qadaProvider.notifier).refresh();
+    }
     final now = DateTime.now();
     ref.invalidate(sunnahEntriesForDateProvider(DateKeys.todayKey(now)));
     ref.invalidate(
@@ -111,8 +128,12 @@ class _MainShellState extends ConsumerState<MainShell>
       }
       if (!mounted) return;
       ref.read(todayProvider.notifier).refresh();
-      ref.read(calendarProvider.notifier).refresh();
-      ref.read(qadaProvider.notifier).refresh();
+      if (_visitedTabs.contains(1)) {
+        ref.read(calendarProvider.notifier).refresh();
+      }
+      if (_visitedTabs.contains(2)) {
+        ref.read(qadaProvider.notifier).refresh();
+      }
       ref.invalidate(sunnahEntriesForDateProvider(DateKeys.todayKey()));
       await _maybePromptAutoBackupPermission();
     } finally {
@@ -203,7 +224,7 @@ class _MainShellState extends ConsumerState<MainShell>
     if (state == AppLifecycleState.resumed) {
       _bootstrap();
       _consumeWidgetOpen();
-      _syncWidget();
+      _scheduleWidgetSync();
     }
   }
 
@@ -231,8 +252,7 @@ class _MainShellState extends ConsumerState<MainShell>
   @override
   Widget build(BuildContext context) {
     ref.listen(todayProvider, (previous, next) {
-      final state = next.value;
-      if (state != null) unawaited(_syncWidget());
+      if (next.value != null) _scheduleWidgetSync();
     });
     ref.listen(alarmRingingProvider, (previous, next) {
       final set = next.value;
@@ -247,10 +267,17 @@ class _MainShellState extends ConsumerState<MainShell>
     });
 
     final screens = <Widget>[
-      const TodayScreen(),
-      const CalendarScreen(),
-      const QadaScreen(),
-      SettingsScreen(isActive: _index == 3),
+      TickerMode(
+        enabled: _index == 0,
+        child: const TodayScreen(),
+      ),
+      _visitedTabs.contains(1)
+          ? const CalendarScreen()
+          : const SizedBox.shrink(),
+      _visitedTabs.contains(2) ? const QadaScreen() : const SizedBox.shrink(),
+      _visitedTabs.contains(3)
+          ? SettingsScreen(isActive: _index == 3)
+          : const SizedBox.shrink(),
     ];
 
     return Scaffold(
@@ -259,7 +286,10 @@ class _MainShellState extends ConsumerState<MainShell>
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
-        onDestinationSelected: (value) => setState(() => _index = value),
+        onDestinationSelected: (value) => setState(() {
+          _index = value;
+          _visitedTabs.add(value);
+        }),
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.mosque_outlined),

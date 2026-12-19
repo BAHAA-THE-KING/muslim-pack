@@ -4,17 +4,18 @@ import 'package:flutter/material.dart';
 
 import 'day_cycle_view.dart';
 
-/// Paints the day-cycle illustration behind [child].
+/// Paints the pixel-accurate day-cycle illustration behind [child].
 ///
-/// Progress comes only from local clock time: `00:00` is `0` and `23:59` is `99`.
-/// A short timer refreshes the card when that integer value changes, without
-/// rebuilding the prayer countdown every second.
+/// Progress comes from local clock time: `00:00` is `0` (Midnight) and
+/// `23:59` is `99` (Night). No full-card scrim is painted so the sky,
+/// mountains, lake, tents, campfire, and woodland render in their exact colours.
 class HeroSceneBackground extends StatefulWidget {
   const HeroSceneBackground({
     super.key,
     required this.child,
     this.borderRadius = const BorderRadius.all(Radius.circular(26)),
     this.progress,
+    this.animated = true,
   });
 
   final Widget child;
@@ -22,6 +23,9 @@ class HeroSceneBackground extends StatefulWidget {
 
   /// Optional override for tests. When null, [dayCycleProgress] is used.
   final int? progress;
+
+  /// Whether ambient motion (stars, meteors, clouds, ripples, campfire) runs.
+  final bool animated;
 
   @override
   State<HeroSceneBackground> createState() => _HeroSceneBackgroundState();
@@ -37,7 +41,10 @@ class _HeroSceneBackgroundState extends State<HeroSceneBackground>
     super.initState();
     _progress = widget.progress ?? dayCycleProgress();
     WidgetsBinding.instance.addObserver(this);
-    _ticker = Timer.periodic(const Duration(seconds: 15), (_) => _syncProgress());
+    _ticker = Timer.periodic(
+      const Duration(seconds: 15),
+      (_) => _syncProgress(),
+    );
   }
 
   @override
@@ -72,35 +79,19 @@ class _HeroSceneBackgroundState extends State<HeroSceneBackground>
 
   @override
   Widget build(BuildContext context) {
-    final scrim = dayCycleScrim(_progress);
     return RepaintBoundary(
       child: ClipRRect(
         borderRadius: widget.borderRadius,
         child: Stack(
           children: [
-            Positioned.fill(child: DayCycleView(progress: _progress)),
             Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      scrim.withValues(alpha: scrim.a * 0.55),
-                      scrim,
-                    ],
-                  ),
-                ),
+              child: DayCycleView(
+                progress: _progress,
+                borderRadius: BorderRadius.zero,
+                animated: widget.animated,
               ),
             ),
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                widget.child,
-                const SizedBox(height: 84),
-              ],
-            ),
+            widget.child,
           ],
         ),
       ),

@@ -305,7 +305,8 @@ class _HeroCardState extends ConsumerState<_HeroCard> {
                   child: Text(
                     title,
                     style: theme.textTheme.labelLarge?.copyWith(
-                      color: foreground.withValues(alpha: 0.9),
+                      color: foreground.withValues(alpha: 0.92),
+                      shadows: dayCycleTextShadows,
                     ),
                   ),
                 ),
@@ -316,10 +317,10 @@ class _HeroCardState extends ConsumerState<_HeroCard> {
                       vertical: 5,
                     ),
                     decoration: BoxDecoration(
-                      color: foreground.withValues(alpha: 0.16),
+                      color: const Color(0x4D000000),
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(
-                        color: foreground.withValues(alpha: 0.35),
+                        color: foreground.withValues(alpha: 0.45),
                       ),
                     ),
                     child: Row(
@@ -329,6 +330,7 @@ class _HeroCardState extends ConsumerState<_HeroCard> {
                           Icons.check_circle_rounded,
                           size: 15,
                           color: foreground,
+                          shadows: dayCycleTextShadows,
                         ),
                         const SizedBox(width: 4),
                         Text(
@@ -339,6 +341,7 @@ class _HeroCardState extends ConsumerState<_HeroCard> {
                           style: theme.textTheme.labelSmall?.copyWith(
                             color: foreground,
                             fontWeight: FontWeight.w700,
+                            shadows: dayCycleTextShadows,
                           ),
                         ),
                       ],
@@ -350,6 +353,7 @@ class _HeroCardState extends ConsumerState<_HeroCard> {
                         ? Icons.notifications_active_rounded
                         : Icons.schedule_rounded,
                     color: foreground,
+                    shadows: dayCycleTextShadows,
                   ),
               ],
             ),
@@ -361,6 +365,7 @@ class _HeroCardState extends ConsumerState<_HeroCard> {
                 style: theme.textTheme.headlineMedium?.copyWith(
                   fontWeight: FontWeight.w900,
                   color: foreground,
+                  shadows: dayCycleTextShadows,
                 ),
               ),
             ),
@@ -371,6 +376,7 @@ class _HeroCardState extends ConsumerState<_HeroCard> {
                 PrayerTimeService.formatTime(window.startAt),
                 style: theme.textTheme.titleLarge?.copyWith(
                   color: foreground,
+                  shadows: dayCycleTextShadows,
                 ),
               ),
             ),
@@ -380,7 +386,8 @@ class _HeroCardState extends ConsumerState<_HeroCard> {
                   ? ArabicStrings.timeLeft
                   : ArabicStrings.nextReminderAt,
               style: theme.textTheme.bodyMedium?.copyWith(
-                color: foreground.withValues(alpha: 0.82),
+                color: foreground.withValues(alpha: 0.88),
+                shadows: dayCycleTextShadows,
               ),
             ),
             const SizedBox(height: 4),
@@ -451,6 +458,7 @@ class _CountdownTextState extends State<_CountdownText> {
         fontWeight: FontWeight.w900,
         color: widget.color,
         fontFeatures: const [FontFeature.tabularFigures()],
+        shadows: dayCycleTextShadows,
       ),
     );
   }
