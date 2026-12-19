@@ -4,9 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/arabic_strings.dart';
 import '../../../core/theme/theme_presets.dart';
 import '../../../domain/models/app_settings.dart';
-import '../../../domain/models/day_timespan.dart';
-import '../../../domain/models/hero_scene_style.dart';
 import '../../../providers/app_providers.dart';
+import '../../today/hero_scene/day_cycle_view.dart';
 import '../../today/hero_scene/hero_scene_background.dart';
 import '../widgets/settings_shared.dart';
 
@@ -121,7 +120,7 @@ class AppearanceSettingsPage extends ConsumerWidget {
                 ),
               ),
               const Divider(height: 28),
-              _HeroSceneSection(settings: settings),
+              const _HeroSceneSection(),
               const Divider(height: 28),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
@@ -255,24 +254,13 @@ class _AppearanceSection extends ConsumerWidget {
   }
 }
 
-class _HeroSceneSection extends ConsumerStatefulWidget {
-  const _HeroSceneSection({required this.settings});
-
-  final AppSettings settings;
-
-  @override
-  ConsumerState<_HeroSceneSection> createState() => _HeroSceneSectionState();
-}
-
-class _HeroSceneSectionState extends ConsumerState<_HeroSceneSection> {
-  DayTimespan _preview = DayTimespan.preDawn;
+class _HeroSceneSection extends StatelessWidget {
+  const _HeroSceneSection();
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final settings = widget.settings;
-    final notifier = ref.read(settingsProvider.notifier);
-    final isMinimal = settings.heroSceneStyle == HeroSceneStyle.minimalGradient;
+    final progress = dayCycleProgress();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -281,29 +269,6 @@ class _HeroSceneSectionState extends ConsumerState<_HeroSceneSection> {
           style: theme.textTheme.titleSmall?.copyWith(
             fontWeight: FontWeight.w800,
           ),
-        ),
-        const SizedBox(height: 8),
-        SizedBox(
-          width: double.infinity,
-          child: SegmentedButton<HeroSceneStyle>(
-            segments: [
-              for (final style in HeroSceneStyle.values)
-                ButtonSegment(value: style, label: Text(style.labelAr)),
-            ],
-            selected: {settings.heroSceneStyle},
-            showSelectedIcon: false,
-            onSelectionChanged: (value) =>
-                notifier.setHeroSceneStyle(value.first),
-          ),
-        ),
-        const SizedBox(height: 4),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text(ArabicStrings.heroSceneAnimatedLabel),
-          value: settings.heroSceneAnimated && !isMinimal,
-          onChanged: isMinimal
-              ? null
-              : (value) => notifier.setHeroSceneAnimated(value),
         ),
         const SizedBox(height: 6),
         Text(
@@ -316,38 +281,18 @@ class _HeroSceneSectionState extends ConsumerState<_HeroSceneSection> {
         SizedBox(
           height: 110,
           child: HeroSceneBackground(
-            timespan: _preview,
-            progress: 0.5,
-            style: settings.heroSceneStyle,
-            animated: settings.heroSceneAnimated && !isMinimal,
+            progress: progress,
             borderRadius: BorderRadius.circular(16),
             child: Center(
               child: Text(
-                _preview.labelAr,
-                style: const TextStyle(
-                  color: Colors.white,
+                ArabicStrings.heroScenePreview,
+                style: TextStyle(
+                  color: dayCycleForeground(progress),
                   fontWeight: FontWeight.w800,
                   fontSize: 16,
                 ),
               ),
             ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 40,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: DayTimespan.values.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 6),
-            itemBuilder: (context, index) {
-              final span = DayTimespan.values[index];
-              return ChoiceChip(
-                label: Text(span.labelAr),
-                selected: _preview == span,
-                onSelected: (_) => setState(() => _preview = span),
-              );
-            },
           ),
         ),
       ],

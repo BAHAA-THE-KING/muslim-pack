@@ -34,11 +34,10 @@ import kotlin.math.min
  *
  * The payload is written by Dart through MainActivity into private
  * SharedPreferences, then this provider re-renders on a short tick so the
- * countdown and hero-scene phase keep moving.
+ * countdown and day-cycle scene keep moving with local clock time.
  *
- * The background is a [android.widget.ViewFlipper] of full-size PNG frames.
- * Frames are shared as FileProvider URIs so the launcher can animate locally
- * without stuffing large bitmaps through the binder.
+ * The background is a full-size PNG of the 0-99 day cycle, shared as a
+ * FileProvider URI so the launcher does not receive a large bitmap binder.
  */
 class PrayerWidgetProvider : AppWidgetProvider() {
 
@@ -125,7 +124,7 @@ class PrayerWidgetProvider : AppWidgetProvider() {
 
         val snapshot = readSnapshot(context)
         bindContent(context, views, snapshot)
-        runCatching { bindScene(context, manager, appWidgetId, views, snapshot) }
+        runCatching { bindScene(context, manager, appWidgetId, views) }
             .onFailure { bindSceneFallback(views) }
 
         manager.updateAppWidget(appWidgetId, views)
@@ -199,70 +198,40 @@ class PrayerWidgetProvider : AppWidgetProvider() {
         }
     }
 
-    /** Write sharp frames to cache and point the ViewFlipper at those files. */
+    /** Paint the clock-driven day cycle and point the widget at that file. */
     private fun bindScene(
         context: Context,
         manager: AppWidgetManager,
         appWidgetId: Int,
         views: RemoteViews,
-        snapshot: JSONObject?,
     ) {
         val size = sceneBitmapSize(context, manager, appWidgetId)
         val density = context.resources.displayMetrics.density
         val radius = 16f * density
 
-        val style = snapshot?.optString("sceneStyle", "retro_pixel")
-            ?.takeIf { it.isNotEmpty() } ?: "retro_pixel"
-        val animated = snapshot?.optBoolean("sceneAnimated", true) ?: true
-        val timespan = snapshot?.optString("timespan", "night")
-            ?.takeIf { it.isNotEmpty() } ?: "night"
-        val progress = (snapshot?.optDouble("timespanProgress", 0.0) ?: 0.0)
-            .toFloat()
-            .coerceIn(0f, 1f)
-
-        val hasSnapshot = snapshot != null
-        val effectiveStyle = if (hasSnapshot) style else "minimal_gradient"
-        val animating = hasSnapshot && animated && effectiveStyle != "minimal_gradient"
-        val frameCount = if (animating) FRAME_COUNT else 1
         val generation = System.currentTimeMillis()
         val dir = File(context.cacheDir, "widget_scene").apply { mkdirs() }
-
-        for (i in 0 until FRAME_COUNT) {
-            val viewId = frameId(i)
-            if (i >= frameCount) {
-                views.setViewVisibility(viewId, View.GONE)
-                continue
-            }
-            val phaseMillis = if (animating) {
-                i * PrayerWidgetSceneRenderer.PHASE_PERIOD_MS / FRAME_COUNT
-            } else {
-                0L
-            }
-            val rendered = PrayerWidgetSceneRenderer.render(
-                width = size.widthPx,
-                height = size.heightPx,
-                styleKey = effectiveStyle,
-                animated = animating,
-                timespanKey = timespan,
-                progress = progress,
-                nowMillis = phaseMillis,
-            )
-            val rounded = roundScene(rendered, radius.coerceAtLeast(8f))
-            val file = File(dir, "w${appWidgetId}_${generation}_$i.png")
-            file.outputStream().use { out ->
-                rounded.compress(Bitmap.CompressFormat.PNG, 100, out)
-            }
-            rounded.recycle()
-            val uri = FileProvider.getUriForFile(context, fileAuthority(context), file)
-            grantSceneUri(context, uri)
-            views.setViewVisibility(viewId, View.VISIBLE)
-            views.setImageViewUri(viewId, uri)
-        }
-        views.setInt(
-            R.id.widget_scene,
-            "setFlipInterval",
-            if (animating) FLIP_INTERVAL_MS else 3_600_000,
+        val rendered = PrayerWidgetSceneRenderer.render(
+            width = size.widthPx,
+            height = size.heightPx,
+            density = density,
+            progress = PrayerWidgetSceneRenderer.progressNow(),
         )
+        val rounded = roundScene(rendered, radius.coerceAtLeast(8f))
+        val file = File(dir, "w${appWidgetId}_${generation}_0.png")
+        file.outputStream().use { out ->
+            rounded.compress(Bitmap.CompressFormat.PNG, 100, out)
+        }
+        rounded.recycle()
+        val uri = FileProvider.getUriForFile(context, fileAuthority(context), file)
+        grantSceneUri(context, uri)
+
+        views.setViewVisibility(R.id.widget_scene_0, View.VISIBLE)
+        views.setImageViewUri(R.id.widget_scene_0, uri)
+        for (i in 1 until FRAME_COUNT) {
+            views.setViewVisibility(frameId(i), View.GONE)
+        }
+        views.setInt(R.id.widget_scene, "setFlipInterval", 3_600_000)
         pruneOldFrames(dir, appWidgetId, generation)
     }
 

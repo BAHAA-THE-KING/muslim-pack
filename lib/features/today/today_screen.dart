@@ -9,14 +9,13 @@ import '../../core/utils/date_keys.dart';
 import '../../core/utils/hijri_converter.dart';
 import '../../core/utils/month_names.dart';
 import '../../domain/models/daily_prayer_entry.dart';
-import '../../domain/models/day_timespan.dart';
 import '../../domain/models/enums.dart';
 import '../../domain/models/qada_models.dart';
 import '../../domain/models/sunnah_models.dart';
 import '../../providers/app_providers.dart';
 import '../../services/prayer_time_service.dart';
+import 'hero_scene/day_cycle_view.dart';
 import 'hero_scene/hero_scene_background.dart';
-import 'hero_scene/hero_scene_palettes.dart';
 import 'nawafil_card.dart';
 import 'sunnah_widgets.dart';
 
@@ -228,13 +227,41 @@ class _CrossMidnightBanner extends ConsumerWidget {
   }
 }
 
-class _HeroCard extends ConsumerWidget {
+class _HeroCard extends ConsumerStatefulWidget {
   const _HeroCard({required this.state});
 
   final TodayState state;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_HeroCard> createState() => _HeroCardState();
+}
+
+class _HeroCardState extends ConsumerState<_HeroCard> {
+  Timer? _ticker;
+  late int _dayProgress;
+
+  @override
+  void initState() {
+    super.initState();
+    _dayProgress = dayCycleProgress();
+    _ticker = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (!mounted) return;
+      final next = dayCycleProgress();
+      if (next != _dayProgress) {
+        setState(() => _dayProgress = next);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = widget.state;
     final theme = Theme.of(context);
     final isActive = state.activePrayerIsPending;
     final completedPrayer = state.recentlyCompletedActivePrayer;
@@ -264,22 +291,10 @@ class _HeroCard extends ConsumerWidget {
       title = ArabicStrings.nextPrayer;
     }
 
-    final snapshot = DayTimespanResolver.resolve(
-      now: state.now,
-      today: state.times,
-      yesterday: state.yesterdayTimes,
-    );
-    final palette = HeroScenePalettes.of(
-      snapshot.timespan,
-      theme.brightness,
-    );
-    final foreground = palette.foregroundColor;
+    final foreground = dayCycleForeground(_dayProgress);
 
     return HeroSceneBackground(
-      timespan: snapshot.timespan,
-      progress: snapshot.progress,
-      style: state.settings.heroSceneStyle,
-      animated: state.settings.heroSceneAnimated,
+      progress: _dayProgress,
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(

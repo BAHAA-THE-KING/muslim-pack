@@ -1,145 +1,93 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
-import '../../../domain/models/day_timespan.dart';
-import '../../../domain/models/hero_scene_style.dart';
-import 'hero_scene_palettes.dart';
-import 'retro_pixel_scene_painter.dart';
-import 'smooth_vector_scene_painter.dart';
+import 'day_cycle_view.dart';
 
-/// Paints the time-of-day illustration behind [child].
+/// Paints the day-cycle illustration behind [child].
 ///
-/// The animation controller is kept strictly inside this widget (and the
-/// painters are wrapped in a [RepaintBoundary]) so the 1-second countdown does
-/// not force the illustration to rebuild.
+/// Progress comes only from local clock time: `00:00` is `0` and `23:59` is `99`.
+/// A short timer refreshes the card when that integer value changes, without
+/// rebuilding the prayer countdown every second.
 class HeroSceneBackground extends StatefulWidget {
   const HeroSceneBackground({
     super.key,
-    required this.timespan,
-    required this.progress,
-    required this.style,
-    required this.animated,
     required this.child,
     this.borderRadius = const BorderRadius.all(Radius.circular(26)),
+    this.progress,
   });
 
-  final DayTimespan timespan;
-  final double progress;
-  final HeroSceneStyle style;
-  final bool animated;
   final Widget child;
   final BorderRadius borderRadius;
+
+  /// Optional override for tests. When null, [dayCycleProgress] is used.
+  final int? progress;
 
   @override
   State<HeroSceneBackground> createState() => _HeroSceneBackgroundState();
 }
 
 class _HeroSceneBackgroundState extends State<HeroSceneBackground>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
-  late final AnimationController _controller;
-  bool _lifecycleActive = true;
-  bool _shouldAnimate = false;
+    with WidgetsBindingObserver {
+  Timer? _ticker;
+  late int _progress;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 4500),
-    );
+    _progress = widget.progress ?? dayCycleProgress();
     WidgetsBinding.instance.addObserver(this);
+    _ticker = Timer.periodic(const Duration(seconds: 15), (_) => _syncProgress());
+  }
+
+  @override
+  void didUpdateWidget(covariant HeroSceneBackground oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.progress != oldWidget.progress) {
+      _progress = widget.progress ?? dayCycleProgress();
+    }
   }
 
   @override
   void dispose() {
+    _ticker?.cancel();
     WidgetsBinding.instance.removeObserver(this);
-    _controller.dispose();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    final active = state == AppLifecycleState.resumed;
-    if (active != _lifecycleActive && mounted) {
-      setState(() => _lifecycleActive = active);
+    if (state == AppLifecycleState.resumed) {
+      _syncProgress();
     }
   }
 
-  void _syncAnimation(bool shouldAnimate) {
-    if (_shouldAnimate == shouldAnimate) return;
-    _shouldAnimate = shouldAnimate;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      if (_shouldAnimate) {
-        _controller.repeat();
-      } else {
-        _controller.stop();
-      }
-    });
+  void _syncProgress() {
+    if (!mounted || widget.progress != null) return;
+    final next = dayCycleProgress();
+    if (next != _progress) {
+      setState(() => _progress = next);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final palette = HeroScenePalettes.of(
-      widget.timespan,
-      Theme.of(context).brightness,
-    );
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final shouldAnimate = widget.animated &&
-        widget.style != HeroSceneStyle.minimalGradient &&
-        _lifecycleActive &&
-        !reduceMotion;
-    _syncAnimation(shouldAnimate);
-
-    Widget scene;
-    if (widget.style == HeroSceneStyle.minimalGradient) {
-      scene = DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: AlignmentDirectional.topStart,
-            end: AlignmentDirectional.bottomEnd,
-            colors: palette.skyColors,
-          ),
-        ),
-      );
-    } else {
-      scene = AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          final painter = widget.style == HeroSceneStyle.retroPixel
-              ? RetroPixelScenePainter(
-                  timespan: widget.timespan,
-                  progress: widget.progress,
-                  phase: _controller.value,
-                  palette: palette,
-                )
-              : SmoothVectorScenePainter(
-                  timespan: widget.timespan,
-                  progress: widget.progress,
-                  phase: _controller.value,
-                  palette: palette,
-                );
-          return CustomPaint(painter: painter, size: Size.infinite);
-        },
-      );
-    }
-
+    final scrim = dayCycleScrim(_progress);
     return RepaintBoundary(
       child: ClipRRect(
         borderRadius: widget.borderRadius,
         child: Stack(
           children: [
-            Positioned.fill(child: scene),
+            Positioned.fill(child: DayCycleView(progress: _progress)),
             Positioned.fill(
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
-                    begin: AlignmentDirectional.topCenter,
-                    end: AlignmentDirectional.bottomCenter,
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
                     colors: [
-                      palette.scrimColor.withValues(
-                        alpha: palette.scrimColor.a * 0.55,
-                      ),
-                      palette.scrimColor,
+                      scrim.withValues(alpha: scrim.a * 0.55),
+                      scrim,
                     ],
                   ),
                 ),
