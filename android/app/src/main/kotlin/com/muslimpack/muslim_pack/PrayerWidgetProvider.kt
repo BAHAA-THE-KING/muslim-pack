@@ -124,7 +124,7 @@ class PrayerWidgetProvider : AppWidgetProvider() {
 
         val snapshot = readSnapshot(context)
         bindContent(context, views, snapshot)
-        runCatching { bindScene(context, manager, appWidgetId, views) }
+        runCatching { bindScene(context, manager, appWidgetId, views, snapshot) }
             .onFailure { bindSceneFallback(views) }
 
         manager.updateAppWidget(appWidgetId, views)
@@ -198,16 +198,38 @@ class PrayerWidgetProvider : AppWidgetProvider() {
         }
     }
 
-    /** Paint looping day-cycle frames and point the ViewFlipper at those files. */
+    /** Paint the saved hero scene and point the ViewFlipper at those files. */
     private fun bindScene(
         context: Context,
         manager: AppWidgetManager,
         appWidgetId: Int,
         views: RemoteViews,
+        snapshot: JSONObject?,
     ) {
         val size = sceneBitmapSize(context, manager, appWidgetId)
         val density = context.resources.displayMetrics.density
         val radius = 16f * density
+
+        val style = snapshot?.optString("sceneStyle", "day_cycle")
+            ?.takeIf { it.isNotEmpty() } ?: "day_cycle"
+        val animated = snapshot?.optBoolean("sceneAnimated", true) ?: true
+        val timespan = snapshot?.optString("timespan", "night")
+            ?.takeIf { it.isNotEmpty() } ?: "night"
+        val timespanProgress = (snapshot?.optDouble("timespanProgress", 0.0) ?: 0.0)
+            .toFloat()
+            .coerceIn(0f, 1f)
+        val usesDayCycle = style == "day_cycle"
+        val animating = animated && style != "minimal_gradient"
+        val loopFrames = when {
+            !animating -> 1
+            usesDayCycle -> FRAME_COUNT
+            else -> LEGACY_FRAME_COUNT
+        }
+        val flipInterval = when {
+            !animating -> 3_600_000
+            usesDayCycle -> FLIP_INTERVAL_MS
+            else -> LEGACY_FLIP_INTERVAL_MS
+        }
 
         val generation = System.currentTimeMillis()
         val wallSec = ((generation / 1000L) % 86_400L).toFloat()
@@ -216,15 +238,40 @@ class PrayerWidgetProvider : AppWidgetProvider() {
 
         for (i in 0 until FRAME_COUNT) {
             val viewId = frameId(i)
-            val loopPhase = i / FRAME_COUNT.toFloat()
-            val rendered = PrayerWidgetSceneRenderer.render(
-                width = size.widthPx,
-                height = size.heightPx,
-                density = density,
-                progress = progress,
-                elapsedSec = wallSec + loopPhase * PrayerWidgetSceneRenderer.LOOP_SECONDS,
-                loopPhase = loopPhase,
-            )
+            if (i >= loopFrames) {
+                views.setViewVisibility(viewId, View.GONE)
+                continue
+            }
+            val rendered = if (usesDayCycle) {
+                val loopPhase = if (animating) i / FRAME_COUNT.toFloat() else 0f
+                PrayerWidgetSceneRenderer.render(
+                    width = size.widthPx,
+                    height = size.heightPx,
+                    density = density,
+                    progress = progress,
+                    elapsedSec = if (animating) {
+                        wallSec + loopPhase * PrayerWidgetSceneRenderer.LOOP_SECONDS
+                    } else {
+                        0f
+                    },
+                    loopPhase = if (animating) loopPhase else null,
+                )
+            } else {
+                val phaseMillis = if (animating) {
+                    i * LegacyPrayerWidgetSceneRenderer.PHASE_PERIOD_MS / LEGACY_FRAME_COUNT
+                } else {
+                    0L
+                }
+                LegacyPrayerWidgetSceneRenderer.render(
+                    width = size.widthPx,
+                    height = size.heightPx,
+                    styleKey = style,
+                    animated = animating,
+                    timespanKey = timespan,
+                    progress = timespanProgress,
+                    nowMillis = phaseMillis,
+                )
+            }
             val rounded = roundScene(rendered, radius.coerceAtLeast(8f))
             val file = File(dir, "w${appWidgetId}_${generation}_$i.png")
             file.outputStream().use { out ->
@@ -236,7 +283,7 @@ class PrayerWidgetProvider : AppWidgetProvider() {
             views.setViewVisibility(viewId, View.VISIBLE)
             views.setImageViewUri(viewId, uri)
         }
-        views.setInt(R.id.widget_scene, "setFlipInterval", FLIP_INTERVAL_MS)
+        views.setInt(R.id.widget_scene, "setFlipInterval", flipInterval)
         pruneOldFrames(dir, appWidgetId, generation)
     }
 
@@ -408,6 +455,8 @@ class PrayerWidgetProvider : AppWidgetProvider() {
 
         private const val FRAME_COUNT = 16
         private const val FLIP_INTERVAL_MS = 300
+        private const val LEGACY_FRAME_COUNT = 12
+        private const val LEGACY_FLIP_INTERVAL_MS = 375
         private val worker = Executors.newSingleThreadExecutor()
 
         private fun fileAuthority(context: Context) = "${context.packageName}.widgetscene"

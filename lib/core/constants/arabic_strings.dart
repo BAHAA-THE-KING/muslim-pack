@@ -304,6 +304,7 @@ class ArabicStrings {
 
   // Hero scene
   static const heroSceneSection = 'مشهد بطاقة المواقيت';
+  static const heroSceneStyleLabel = 'نمط المشهد';
   static const heroSceneAnimatedLabel = 'تحريك المشهد';
   static const heroScenePreview = 'معاينة المشهد';
   static const activePrayerCompleted = 'تمت صلاة %s';

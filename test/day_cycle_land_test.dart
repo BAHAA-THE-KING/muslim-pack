@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:muslim_pack/domain/models/hero_scene_style.dart';
 import 'package:muslim_pack/features/today/hero_scene/day_cycle_view.dart';
 import 'package:muslim_pack/features/today/hero_scene/hero_scene_background.dart';
 
@@ -86,5 +87,25 @@ void main() {
     expect(scene.width, card.width);
     expect(scene.height, card.height);
     expect(card.height, 180);
+  });
+
+  testWidgets('pixel scene keeps the hero card sized to its content', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: HeroSceneBackground(
+            style: HeroSceneStyle.retroPixel,
+            animated: false,
+            child: SizedBox(height: 180, child: Text('hero')),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byType(DayCycleView), findsNothing);
+    expect(tester.getSize(find.byType(HeroSceneBackground)).height, 180);
   });
 }

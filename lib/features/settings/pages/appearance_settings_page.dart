@@ -4,9 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/arabic_strings.dart';
 import '../../../core/theme/theme_presets.dart';
 import '../../../domain/models/app_settings.dart';
+import '../../../domain/models/day_timespan.dart';
+import '../../../domain/models/hero_scene_style.dart';
 import '../../../providers/app_providers.dart';
 import '../../today/hero_scene/day_cycle_view.dart';
 import '../../today/hero_scene/hero_scene_background.dart';
+import '../../today/hero_scene/hero_scene_palettes.dart';
 import '../widgets/settings_shared.dart';
 
 class AppearanceSettingsPage extends ConsumerWidget {
@@ -120,7 +123,7 @@ class AppearanceSettingsPage extends ConsumerWidget {
                 ),
               ),
               const Divider(height: 28),
-              _HeroSceneSection(animated: settings.heroSceneAnimated),
+              _HeroSceneSection(settings: settings),
               const Divider(height: 28),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
@@ -254,15 +257,41 @@ class _AppearanceSection extends ConsumerWidget {
   }
 }
 
-class _HeroSceneSection extends StatelessWidget {
-  const _HeroSceneSection({required this.animated});
+class _HeroSceneSection extends ConsumerStatefulWidget {
+  const _HeroSceneSection({required this.settings});
 
-  final bool animated;
+  final AppSettings settings;
+
+  @override
+  ConsumerState<_HeroSceneSection> createState() => _HeroSceneSectionState();
+}
+
+class _HeroSceneSectionState extends ConsumerState<_HeroSceneSection> {
+  DayTimespan _preview = DayTimespan.midday;
+
+  static const _visibleStyles = [
+    HeroSceneStyle.dayCycle,
+    HeroSceneStyle.retroPixel,
+    HeroSceneStyle.minimalGradient,
+  ];
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final settings = widget.settings;
+    final notifier = ref.read(settingsProvider.notifier);
+    final style = settings.heroSceneStyle;
+    final canAnimate = style.canAnimate;
+    final animated = settings.heroSceneAnimated && canAnimate;
+    final styles = [
+      ..._visibleStyles,
+      if (!_visibleStyles.contains(style)) style,
+    ];
     final progress = dayCycleProgress();
+    final foreground = style.usesDayCycle
+        ? dayCycleForeground(progress)
+        : HeroScenePalettes.of(_preview, theme.brightness).foregroundColor;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -272,7 +301,34 @@ class _HeroSceneSection extends StatelessWidget {
             fontWeight: FontWeight.w800,
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
+        Text(
+          ArabicStrings.heroSceneStyleLabel,
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final option in styles)
+              ChoiceChip(
+                label: Text(option.labelAr),
+                selected: style == option,
+                onSelected: (_) => notifier.setHeroSceneStyle(option),
+              ),
+          ],
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text(ArabicStrings.heroSceneAnimatedLabel),
+          value: animated,
+          onChanged: canAnimate
+              ? (value) => notifier.setHeroSceneAnimated(value)
+              : null,
+        ),
         Text(
           ArabicStrings.heroScenePreview,
           style: theme.textTheme.labelMedium?.copyWith(
@@ -281,28 +337,52 @@ class _HeroSceneSection extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         SizedBox(
-          height: 180,
+          height: 160,
           child: HeroSceneBackground(
             progress: progress,
+            style: style,
             animated: animated,
+            timespan: _preview,
+            timespanProgress: 0.5,
             borderRadius: BorderRadius.circular(16),
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Align(
                 alignment: AlignmentDirectional.topStart,
                 child: Text(
-                  ArabicStrings.heroScenePreview,
+                  style.usesDayCycle
+                      ? ArabicStrings.heroScenePreview
+                      : _preview.labelAr,
                   style: TextStyle(
-                    color: dayCycleForeground(progress),
+                    color: foreground,
                     fontWeight: FontWeight.w800,
                     fontSize: 15,
-                    shadows: dayCycleTextShadows,
+                    shadows: style.usesDayCycle ? dayCycleTextShadows : null,
                   ),
                 ),
               ),
             ),
           ),
         ),
+        if (!style.usesDayCycle) ...[
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 40,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: DayTimespan.values.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 6),
+              itemBuilder: (context, index) {
+                final span = DayTimespan.values[index];
+                return ChoiceChip(
+                  label: Text(span.labelAr),
+                  selected: _preview == span,
+                  onSelected: (_) => setState(() => _preview = span),
+                );
+              },
+            ),
+          ),
+        ],
       ],
     );
   }
