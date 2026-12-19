@@ -198,7 +198,7 @@ class PrayerWidgetProvider : AppWidgetProvider() {
         }
     }
 
-    /** Paint the clock-driven day cycle and point the widget at that file. */
+    /** Paint looping day-cycle frames and point the ViewFlipper at those files. */
     private fun bindScene(
         context: Context,
         manager: AppWidgetManager,
@@ -211,27 +211,29 @@ class PrayerWidgetProvider : AppWidgetProvider() {
 
         val generation = System.currentTimeMillis()
         val dir = File(context.cacheDir, "widget_scene").apply { mkdirs() }
-        val rendered = PrayerWidgetSceneRenderer.render(
-            width = size.widthPx,
-            height = size.heightPx,
-            density = density,
-            progress = PrayerWidgetSceneRenderer.progressNow(),
-        )
-        val rounded = roundScene(rendered, radius.coerceAtLeast(8f))
-        val file = File(dir, "w${appWidgetId}_${generation}_0.png")
-        file.outputStream().use { out ->
-            rounded.compress(Bitmap.CompressFormat.PNG, 100, out)
-        }
-        rounded.recycle()
-        val uri = FileProvider.getUriForFile(context, fileAuthority(context), file)
-        grantSceneUri(context, uri)
+        val progress = PrayerWidgetSceneRenderer.progressNow()
 
-        views.setViewVisibility(R.id.widget_scene_0, View.VISIBLE)
-        views.setImageViewUri(R.id.widget_scene_0, uri)
-        for (i in 1 until FRAME_COUNT) {
-            views.setViewVisibility(frameId(i), View.GONE)
+        for (i in 0 until FRAME_COUNT) {
+            val viewId = frameId(i)
+            val rendered = PrayerWidgetSceneRenderer.render(
+                width = size.widthPx,
+                height = size.heightPx,
+                density = density,
+                progress = progress,
+                motion = i / FRAME_COUNT.toFloat(),
+            )
+            val rounded = roundScene(rendered, radius.coerceAtLeast(8f))
+            val file = File(dir, "w${appWidgetId}_${generation}_$i.png")
+            file.outputStream().use { out ->
+                rounded.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+            rounded.recycle()
+            val uri = FileProvider.getUriForFile(context, fileAuthority(context), file)
+            grantSceneUri(context, uri)
+            views.setViewVisibility(viewId, View.VISIBLE)
+            views.setImageViewUri(viewId, uri)
         }
-        views.setInt(R.id.widget_scene, "setFlipInterval", 3_600_000)
+        views.setInt(R.id.widget_scene, "setFlipInterval", FLIP_INTERVAL_MS)
         pruneOldFrames(dir, appWidgetId, generation)
     }
 

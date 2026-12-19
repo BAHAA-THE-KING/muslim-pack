@@ -23,47 +23,96 @@ Color dayCycleScrim(int progress) {
       : Colors.white.withValues(alpha: 0.22);
 }
 
-class DayCycleView extends StatelessWidget {
-  /// Linear cycle progress from 0 to 99:
-  /// 0-24: Morning | 25-49: Afternoon | 50-74: Evening | 75-99: Night (meteors at 80-95)
+class DayCycleView extends StatefulWidget {
+  /// Seamless 100-step cycle: 0..99 where 99 -> 0 wraps smoothly via (i++) % 100
   final int progress;
 
   const DayCycleView({super.key, required this.progress});
 
   @override
+  State<DayCycleView> createState() => _DayCycleViewState();
+}
+
+class _DayCycleViewState extends State<DayCycleView>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _motion;
+
+  @override
+  void initState() {
+    super.initState();
+    _motion = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 4500),
+    )..repeat();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (reduceMotion) {
+      _motion.stop();
+      _motion.value = 0;
+    } else if (!_motion.isAnimating) {
+      _motion.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _motion.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final clamped = progress.clamp(0, 99);
-    final t = clamped / 99.0;
-    return CustomPaint(
-      painter: DayCyclePainter(t: t, rawProgress: clamped),
-      size: Size.infinite,
+    final step = ((widget.progress % 100) + 100) % 100;
+    final t = step / 100.0;
+    return SizedBox.expand(
+      child: AnimatedBuilder(
+        animation: _motion,
+        builder: (context, _) {
+          return CustomPaint(
+            painter: DayCyclePainter(
+              t: t,
+              step: step,
+              motion: _motion.value,
+            ),
+          );
+        },
+      ),
     );
   }
 }
 
 class DayCyclePainter extends CustomPainter {
   final double t;
-  final int rawProgress;
+  final int step;
+  final double motion;
 
-  DayCyclePainter({required this.t, required this.rawProgress});
+  DayCyclePainter({
+    required this.t,
+    required this.step,
+    this.motion = 0,
+  });
 
-  // Keyframes at t = 0.0 (Morning), 0.33 (Afternoon), 0.66 (Evening), 0.88 (Night), 1.0 (Dawn)
-  static const List<double> _stops = [0.0, 0.33, 0.66, 0.85, 1.0];
+  // t = 0.0 and t = 1.0 share identical values for seamless wrap-around
+  static const List<double> _stops = [0.0, 0.30, 0.62, 0.84, 1.0];
 
   static const List<Color> _skyTopColors = [
-    Color(0xFF4A90E2), // Morning top
-    Color(0xFF1E88E5), // Afternoon top
-    Color(0xFF2C1E4A), // Evening top
-    Color(0xFF090D1A), // Night top
-    Color(0xFF4A90E2), // Wrap to Morning
+    Color(0xFF4A90E2), // Morning (0)
+    Color(0xFF1E88E5), // Afternoon (30)
+    Color(0xFF2C1E4A), // Evening (62)
+    Color(0xFF090D1A), // Night (84)
+    Color(0xFF4A90E2), // Wraps to Morning (100 -> 0)
   ];
 
   static const List<Color> _skyBottomColors = [
-    Color(0xFFFFB787), // Morning horizon
-    Color(0xFF81D4FA), // Afternoon horizon
-    Color(0xFFFF7043), // Evening horizon
-    Color(0xFF1A2342), // Night horizon
-    Color(0xFFFFB787), // Wrap to Morning
+    Color(0xFFFFB787),
+    Color(0xFF81D4FA),
+    Color(0xFFFF7043),
+    Color(0xFF1A2342),
+    Color(0xFFFFB787),
   ];
 
   static const List<Color> _backHillColors = [
@@ -96,32 +145,27 @@ class DayCyclePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final h = size.height;
+    final topColor = _sampleColor(_skyTopColors, t);
 
-    // 1. Sky Gradient
     final skyPaint = Paint()
       ..shader = LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
-        colors: [
-          _sampleColor(_skyTopColors, t),
-          _sampleColor(_skyBottomColors, t),
-        ],
+        colors: [topColor, _sampleColor(_skyBottomColors, t)],
       ).createShader(Rect.fromLTWH(0, 0, w, h));
     canvas.drawRect(Rect.fromLTWH(0, 0, w, h), skyPaint);
 
-    // Night factor (0 during day, 1 during deep night 75..96)
     double nightAlpha = 0.0;
-    if (rawProgress >= 70 && rawProgress <= 99) {
-      if (rawProgress < 78) {
-        nightAlpha = (rawProgress - 70) / 8.0;
-      } else if (rawProgress > 94) {
-        nightAlpha = (99 - rawProgress) / 5.0;
+    if (step >= 68 && step <= 99) {
+      if (step < 76) {
+        nightAlpha = (step - 68) / 8.0;
+      } else if (step > 92) {
+        nightAlpha = (100 - step) / 8.0;
       } else {
         nightAlpha = 1.0;
       }
     }
 
-    // 2. Stars (visible at night)
     if (nightAlpha > 0) {
       final starPaint = Paint()
         ..color = Colors.white.withValues(alpha: nightAlpha * 0.85);
@@ -136,7 +180,7 @@ class DayCyclePainter extends CustomPainter {
         Offset(0.76, 0.34),
       ];
       for (int i = 0; i < starCoords.length; i++) {
-        final twinkle = 0.6 + 0.4 * math.sin((rawProgress * 0.5) + i);
+        final twinkle = 0.65 + 0.35 * math.sin((motion * 2 * math.pi * 6) + i);
         canvas.drawCircle(
           Offset(starCoords[i].dx * w, starCoords[i].dy * h),
           (i % 2 == 0 ? 2.2 : 1.5) * twinkle,
@@ -145,29 +189,25 @@ class DayCyclePainter extends CustomPainter {
       }
     }
 
-    // 3. Shooting Meteors (middle of the night: progress 80 to 94)
-    if (rawProgress >= 80 && rawProgress <= 94) {
+    if (step >= 78 && step <= 92) {
       _drawMeteor(
         canvas: canvas,
-        size: size,
-        localProgress: (rawProgress - 80) / 10.0, // Meteor 1: 80..90
+        localProgress: (step - 78) / 10.0,
         start: Offset(w * 0.78, h * 0.08),
         end: Offset(w * 0.32, h * 0.42),
       );
       _drawMeteor(
         canvas: canvas,
-        size: size,
-        localProgress: (rawProgress - 84) / 10.0, // Meteor 2: 84..94
+        localProgress: (step - 82) / 10.0,
         start: Offset(w * 0.92, h * 0.16),
         end: Offset(w * 0.48, h * 0.48),
       );
     }
 
-    // 4. Sun Arc (active during progress 0..72)
-    if (rawProgress <= 74) {
-      final sunNorm = rawProgress / 74.0; // 0 = left horizon, 0.5 = noon peak, 1 = right horizon
+    if (step <= 70) {
+      final sunNorm = step / 70.0;
       final sunX = w * (0.12 + sunNorm * 0.76);
-      final sunY = h * (0.68 - math.sin(sunNorm * math.pi) * 0.50);
+      final sunY = h * (0.60 - math.sin(sunNorm * math.pi) * 0.42);
 
       canvas.drawCircle(
         Offset(sunX, sunY),
@@ -181,54 +221,64 @@ class DayCyclePainter extends CustomPainter {
       );
     }
 
-    // 5. Moon Arc (active during progress 70..99)
-    if (rawProgress >= 70) {
-      final moonNorm = (rawProgress - 70) / 29.0;
+    if (step >= 68) {
+      final moonNorm = (step - 68) / 32.0;
       final moonX = w * (0.18 + moonNorm * 0.64);
-      final moonY = h * (0.62 - math.sin(moonNorm * math.pi) * 0.44);
+      final moonY = h * (0.60 - math.sin(moonNorm * math.pi) * 0.40);
 
-      final moonPaint = Paint()..color = const Color(0xFFF4F6F0);
-      canvas.drawCircle(Offset(moonX, moonY), 17, moonPaint);
+      canvas.drawCircle(
+        Offset(moonX, moonY),
+        17,
+        Paint()..color = const Color(0xFFF4F6F0),
+      );
       canvas.drawCircle(
         Offset(moonX + 6, moonY - 4),
         14,
-        Paint()..color = _sampleColor(_skyTopColors, t),
+        Paint()..color = topColor,
       );
     }
 
-    // 6. Flat Drifting Clouds (linearly tied to progress)
     final cloudAlpha = (1.0 - nightAlpha * 0.75).clamp(0.2, 1.0);
     final cloudPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.85 * cloudAlpha);
-    final cloudShift1 = ((t * w * 0.6) % (w + 120)) - 60;
-    final cloudShift2 = (((t * w * 0.4) + w * 0.5) % (w + 120)) - 60;
-    _drawFlatCloud(canvas, Offset(cloudShift1, h * 0.22), 1.0, cloudPaint);
-    _drawFlatCloud(canvas, Offset(cloudShift2, h * 0.33), 0.75, cloudPaint);
+      ..color = Colors.white.withValues(alpha: 0.88 * cloudAlpha);
+    final cloudTrack = w + 160.0;
+    final drift = t + motion;
+    final cloudShift1 = ((drift * cloudTrack) % cloudTrack) - 80.0;
+    final cloudShift2 =
+        (((drift * cloudTrack) + cloudTrack * 0.5) % cloudTrack) - 80.0;
+    _drawFlatCloud(canvas, Offset(cloudShift1, h * 0.16), 1.0, cloudPaint);
+    _drawFlatCloud(canvas, Offset(cloudShift2, h * 0.26), 0.75, cloudPaint);
 
-    // 7. Back 2D Flat Hill Layer
+    // Solid full-width ground so the land always reaches the bottom edge.
+    canvas.drawRect(
+      Rect.fromLTWH(0, h * 0.54, w, h * 0.46),
+      Paint()..color = _sampleColor(_frontHillColors, t),
+    );
+
     final backHill = Path()
       ..moveTo(0, h)
-      ..lineTo(0, h * 0.66)
-      ..quadraticBezierTo(w * 0.28, h * 0.52, w * 0.58, h * 0.65)
-      ..quadraticBezierTo(w * 0.82, h * 0.75, w, h * 0.60)
+      ..lineTo(0, h * 0.50)
+      ..quadraticBezierTo(w * 0.28, h * 0.36, w * 0.58, h * 0.49)
+      ..quadraticBezierTo(w * 0.82, h * 0.59, w, h * 0.44)
       ..lineTo(w, h)
       ..close();
     canvas.drawPath(backHill, Paint()..color = _sampleColor(_backHillColors, t));
 
-    // 8. Front 2D Flat Hill Layer
     final frontHill = Path()
       ..moveTo(0, h)
-      ..lineTo(0, h * 0.76)
-      ..quadraticBezierTo(w * 0.35, h * 0.84, w * 0.68, h * 0.70)
-      ..quadraticBezierTo(w * 0.88, h * 0.63, w, h * 0.74)
+      ..lineTo(0, h * 0.60)
+      ..quadraticBezierTo(w * 0.35, h * 0.68, w * 0.68, h * 0.54)
+      ..quadraticBezierTo(w * 0.88, h * 0.47, w, h * 0.58)
       ..lineTo(w, h)
       ..close();
-    canvas.drawPath(frontHill, Paint()..color = _sampleColor(_frontHillColors, t));
+    canvas.drawPath(
+      frontHill,
+      Paint()..color = _sampleColor(_frontHillColors, t),
+    );
   }
 
   void _drawMeteor({
     required Canvas canvas,
-    required Size size,
     required double localProgress,
     required Offset start,
     required Offset end,
@@ -260,26 +310,43 @@ class DayCyclePainter extends CustomPainter {
   }
 
   void _drawFlatCloud(Canvas canvas, Offset pos, double scale, Paint paint) {
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromCenter(center: pos, width: 64 * scale, height: 18 * scale),
-        Radius.circular(9 * scale),
-      ),
-      paint,
-    );
-    canvas.drawCircle(
-      Offset(pos.dx - 10 * scale, pos.dy - 7 * scale),
-      12 * scale,
-      paint,
-    );
-    canvas.drawCircle(
-      Offset(pos.dx + 8 * scale, pos.dy - 5 * scale),
-      10 * scale,
-      paint,
-    );
+    const puffs = [
+      (dx: -24.0, dy: 2.0, r: 11.0),
+      (dx: -12.0, dy: -5.0, r: 15.0),
+      (dx: 2.0, dy: -9.0, r: 18.0),
+      (dx: 16.0, dy: -4.0, r: 14.0),
+      (dx: 26.0, dy: 3.0, r: 10.0),
+    ];
+
+    var cloudPath = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset(pos.dx + 1.0 * scale, pos.dy + 6.0 * scale),
+            width: 52.0 * scale,
+            height: 14.0 * scale,
+          ),
+          Radius.circular(7.0 * scale),
+        ),
+      );
+
+    for (final puff in puffs) {
+      final bubble = Path()
+        ..addOval(
+          Rect.fromCircle(
+            center: Offset(pos.dx + puff.dx * scale, pos.dy + puff.dy * scale),
+            radius: puff.r * scale,
+          ),
+        );
+      cloudPath = Path.combine(PathOperation.union, cloudPath, bubble);
+    }
+
+    canvas.drawPath(cloudPath, paint);
   }
 
   @override
   bool shouldRepaint(covariant DayCyclePainter oldDelegate) =>
-      oldDelegate.rawProgress != rawProgress;
+      oldDelegate.step != step ||
+      oldDelegate.t != t ||
+      oldDelegate.motion != motion;
 }

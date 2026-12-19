@@ -93,7 +93,14 @@ class _HeroSceneBackgroundState extends State<HeroSceneBackground>
                 ),
               ),
             ),
-            widget.child,
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                widget.child,
+                const SizedBox(height: 84),
+              ],
+            ),
           ],
         ),
       ),

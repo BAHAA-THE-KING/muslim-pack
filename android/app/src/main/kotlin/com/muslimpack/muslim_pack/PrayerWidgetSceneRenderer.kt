@@ -14,13 +14,14 @@ import kotlin.math.max
 import kotlin.math.sin
 
 /**
- * Android Canvas port of [DayCycleView].
+ * Android Canvas port of the updated day-cycle scene.
  *
- * The home widget cannot host Flutter or Compose, so the same 0–99 clock
- * scene is painted into a bitmap and shown through RemoteViews.
+ * The home widget cannot host Flutter or Compose, so the same seamless
+ * 0–99 clock drawing is painted into bitmaps for RemoteViews. Clouds and
+ * stars keep moving across the looping frames while the sky stays on the clock.
  */
 object PrayerWidgetSceneRenderer {
-    private val stops = floatArrayOf(0f, 0.33f, 0.66f, 0.85f, 1f)
+    private val stops = floatArrayOf(0f, 0.30f, 0.62f, 0.84f, 1f)
     private val skyTop = intArrayOf(
         c("#4A90E2"), c("#1E88E5"), c("#2C1E4A"), c("#090D1A"), c("#4A90E2"),
     )
@@ -43,6 +44,13 @@ object PrayerWidgetSceneRenderer {
         floatArrayOf(0.18f, 0.36f),
         floatArrayOf(0.76f, 0.34f),
     )
+    private val cloudPuffs = arrayOf(
+        floatArrayOf(-24f, 2f, 11f),
+        floatArrayOf(-12f, -5f, 15f),
+        floatArrayOf(2f, -9f, 18f),
+        floatArrayOf(16f, -4f, 14f),
+        floatArrayOf(26f, 3f, 10f),
+    )
 
     /** `00:00:00` -> 0, `23:59:59` -> 99. */
     fun progressNow(now: Calendar = Calendar.getInstance()): Int {
@@ -52,12 +60,19 @@ object PrayerWidgetSceneRenderer {
         return ((seconds * 100) / 86400).coerceIn(0, 99)
     }
 
-    fun render(width: Int, height: Int, density: Float, progress: Int = progressNow()): Bitmap {
+    fun render(
+        width: Int,
+        height: Int,
+        density: Float,
+        progress: Int = progressNow(),
+        motion: Float = 0f,
+    ): Bitmap {
         val w = max(1, width)
         val h = max(1, height)
         val scale = density.coerceAtLeast(1f)
-        val clamped = progress.coerceIn(0, 99)
-        val t = clamped / 99f
+        val step = ((progress % 100) + 100) % 100
+        val t = step / 100f
+        val phase = motion.coerceIn(0f, 1f)
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         val wf = w.toFloat()
@@ -65,15 +80,20 @@ object PrayerWidgetSceneRenderer {
 
         val top = sampleColor(skyTop, t)
         val bottom = sampleColor(skyBottom, t)
-        val skyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(0f, 0f, 0f, hf, top, bottom, Shader.TileMode.CLAMP)
-        }
-        canvas.drawRect(0f, 0f, wf, hf, skyPaint)
+        canvas.drawRect(
+            0f,
+            0f,
+            wf,
+            hf,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(0f, 0f, 0f, hf, top, bottom, Shader.TileMode.CLAMP)
+            },
+        )
 
         val nightAlpha = when {
-            clamped < 70 -> 0f
-            clamped < 78 -> (clamped - 70) / 8f
-            clamped > 94 -> (99 - clamped) / 5f
+            step < 68 -> 0f
+            step < 76 -> (step - 68) / 8f
+            step > 92 -> (100 - step) / 8f
             else -> 1f
         }
 
@@ -82,37 +102,21 @@ object PrayerWidgetSceneRenderer {
                 color = Color.argb((nightAlpha * 0.85f * 255).toInt().coerceIn(0, 255), 255, 255, 255)
             }
             starCoords.forEachIndexed { index, pos ->
-                val twinkle = 0.6f + 0.4f * sin((clamped * 0.5) + index).toFloat()
+                val twinkle = 0.65f + 0.35f * sin((phase * 2.0 * PI * 6.0) + index).toFloat()
                 val radius = (if (index % 2 == 0) 2.2f else 1.5f) * scale * twinkle
                 canvas.drawCircle(pos[0] * wf, pos[1] * hf, radius, starPaint)
             }
         }
 
-        if (clamped in 80..94) {
-            drawMeteor(
-                canvas,
-                (clamped - 80) / 10f,
-                wf * 0.78f,
-                hf * 0.08f,
-                wf * 0.32f,
-                hf * 0.42f,
-                scale,
-            )
-            drawMeteor(
-                canvas,
-                (clamped - 84) / 10f,
-                wf * 0.92f,
-                hf * 0.16f,
-                wf * 0.48f,
-                hf * 0.48f,
-                scale,
-            )
+        if (step in 78..92) {
+            drawMeteor(canvas, (step - 78) / 10f, wf * 0.78f, hf * 0.08f, wf * 0.32f, hf * 0.42f, scale)
+            drawMeteor(canvas, (step - 82) / 10f, wf * 0.92f, hf * 0.16f, wf * 0.48f, hf * 0.48f, scale)
         }
 
-        if (clamped <= 74) {
-            val sunNorm = clamped / 74f
+        if (step <= 70) {
+            val sunNorm = step / 70f
             val sunX = wf * (0.12f + sunNorm * 0.76f)
-            val sunY = hf * (0.68f - sin(sunNorm * PI).toFloat() * 0.50f)
+            val sunY = hf * (0.60f - sin(sunNorm * PI).toFloat() * 0.42f)
             canvas.drawCircle(
                 sunX,
                 sunY,
@@ -127,10 +131,10 @@ object PrayerWidgetSceneRenderer {
             )
         }
 
-        if (clamped >= 70) {
-            val moonNorm = (clamped - 70) / 29f
+        if (step >= 68) {
+            val moonNorm = (step - 68) / 32f
             val moonX = wf * (0.18f + moonNorm * 0.64f)
-            val moonY = hf * (0.62f - sin(moonNorm * PI).toFloat() * 0.44f)
+            val moonY = hf * (0.60f - sin(moonNorm * PI).toFloat() * 0.40f)
             canvas.drawCircle(
                 moonX,
                 moonY,
@@ -145,19 +149,28 @@ object PrayerWidgetSceneRenderer {
             )
         }
 
-        val cloudAlpha = (1f - nightAlpha * 0.75f).coerceIn(0.2f, 1f) * 0.85f
+        val cloudAlpha = (1f - nightAlpha * 0.75f).coerceIn(0.2f, 1f) * 0.88f
         val cloudColor = Color.argb((cloudAlpha * 255).toInt().coerceIn(0, 255), 255, 255, 255)
-        val cloudSpan = wf + 120f * scale
-        val cloudShift1 = ((t * wf * 0.6f) % cloudSpan) - 60f * scale
-        val cloudShift2 = (((t * wf * 0.4f) + wf * 0.5f) % cloudSpan) - 60f * scale
-        drawFlatCloud(canvas, cloudShift1, hf * 0.22f, 1.0f, cloudColor, scale)
-        drawFlatCloud(canvas, cloudShift2, hf * 0.33f, 0.75f, cloudColor, scale)
+        val cloudTrack = wf + 160f * scale
+        val drift = t + phase
+        val cloudShift1 = ((drift * cloudTrack) % cloudTrack) - 80f * scale
+        val cloudShift2 = (((drift * cloudTrack) + cloudTrack * 0.5f) % cloudTrack) - 80f * scale
+        drawFlatCloud(canvas, cloudShift1, hf * 0.16f, 1.0f, cloudColor, scale)
+        drawFlatCloud(canvas, cloudShift2, hf * 0.26f, 0.75f, cloudColor, scale)
+
+        canvas.drawRect(
+            0f,
+            hf * 0.54f,
+            wf,
+            hf,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = sampleColor(frontHill, t) },
+        )
 
         val backPath = Path().apply {
             moveTo(0f, hf)
-            lineTo(0f, hf * 0.66f)
-            quadTo(wf * 0.28f, hf * 0.52f, wf * 0.58f, hf * 0.65f)
-            quadTo(wf * 0.82f, hf * 0.75f, wf, hf * 0.60f)
+            lineTo(0f, hf * 0.50f)
+            quadTo(wf * 0.28f, hf * 0.36f, wf * 0.58f, hf * 0.49f)
+            quadTo(wf * 0.82f, hf * 0.59f, wf, hf * 0.44f)
             lineTo(wf, hf)
             close()
         }
@@ -165,15 +178,14 @@ object PrayerWidgetSceneRenderer {
 
         val frontPath = Path().apply {
             moveTo(0f, hf)
-            lineTo(0f, hf * 0.76f)
-            quadTo(wf * 0.35f, hf * 0.84f, wf * 0.68f, hf * 0.70f)
-            quadTo(wf * 0.88f, hf * 0.63f, wf, hf * 0.74f)
+            lineTo(0f, hf * 0.60f)
+            quadTo(wf * 0.35f, hf * 0.68f, wf * 0.68f, hf * 0.54f)
+            quadTo(wf * 0.88f, hf * 0.47f, wf, hf * 0.58f)
             lineTo(wf, hf)
             close()
         }
         canvas.drawPath(frontPath, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = sampleColor(frontHill, t) })
 
-        // White widget text needs a dark scrim on every time of day.
         canvas.drawRect(
             0f,
             0f,
@@ -232,21 +244,29 @@ object PrayerWidgetSceneRenderer {
         canvas: Canvas,
         cx: Float,
         cy: Float,
-        scale: Float,
+        cloudScale: Float,
         color: Int,
         density: Float,
     ) {
+        val unit = cloudScale * density
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
-        val w = 64f * scale * density
-        val h = 18f * scale * density
-        canvas.drawRoundRect(
-            RectF(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f),
-            9f * scale * density,
-            9f * scale * density,
-            paint,
+        val cloudPath = Path()
+        val baseW = 52f * unit
+        val baseH = 14f * unit
+        val baseCx = cx + 1f * unit
+        val baseCy = cy + 6f * unit
+        cloudPath.addRoundRect(
+            RectF(baseCx - baseW / 2f, baseCy - baseH / 2f, baseCx + baseW / 2f, baseCy + baseH / 2f),
+            7f * unit,
+            7f * unit,
+            Path.Direction.CW,
         )
-        canvas.drawCircle(cx - 10f * scale * density, cy - 7f * scale * density, 12f * scale * density, paint)
-        canvas.drawCircle(cx + 8f * scale * density, cy - 5f * scale * density, 10f * scale * density, paint)
+        for (puff in cloudPuffs) {
+            val bubble = Path()
+            bubble.addCircle(cx + puff[0] * unit, cy + puff[1] * unit, puff[2] * unit, Path.Direction.CW)
+            cloudPath.op(bubble, Path.Op.UNION)
+        }
+        canvas.drawPath(cloudPath, paint)
     }
 
     private fun sampleColor(colors: IntArray, u: Float): Int {
@@ -261,15 +281,11 @@ object PrayerWidgetSceneRenderer {
 
     private fun lerpColor(a: Int, b: Int, t: Float): Int {
         val u = t.coerceIn(0f, 1f)
-        val aa = Color.alpha(a)
-        val ar = Color.red(a)
-        val ag = Color.green(a)
-        val ab = Color.blue(a)
         return Color.argb(
-            (aa + (Color.alpha(b) - aa) * u).toInt(),
-            (ar + (Color.red(b) - ar) * u).toInt(),
-            (ag + (Color.green(b) - ag) * u).toInt(),
-            (ab + (Color.blue(b) - ab) * u).toInt(),
+            (Color.alpha(a) + (Color.alpha(b) - Color.alpha(a)) * u).toInt(),
+            (Color.red(a) + (Color.red(b) - Color.red(a)) * u).toInt(),
+            (Color.green(a) + (Color.green(b) - Color.green(a)) * u).toInt(),
+            (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * u).toInt(),
         )
     }
 

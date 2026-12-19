@@ -279,7 +279,7 @@ class _HeroSceneSection extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         SizedBox(
-          height: 110,
+          height: 150,
           child: HeroSceneBackground(
             progress: progress,
             borderRadius: BorderRadius.circular(16),

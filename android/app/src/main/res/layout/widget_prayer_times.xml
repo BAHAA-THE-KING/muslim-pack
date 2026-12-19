@@ -6,8 +6,6 @@
     android:background="@drawable/widget_card_background"
     android:layoutDirection="rtl">
 
-    <!-- ViewFlipper is RemoteViews-safe on this launcher. Frames are file URIs,
-         so the scene stays sharp and the launcher can loop them locally. -->
     <ViewFlipper
         android:id="@+id/widget_scene"
         android:layout_width="match_parent"
@@ -160,8 +158,7 @@
             android:progressTint="#FFFFFFFF"
             android:progressBackgroundTint="#55FFFFFF" />
 
-        <!-- Empty space above the cards. When the widget is tall this fills the
-             top rows; when it is only one row tall this collapses to 0. -->
+        <!-- Open band so the raised land stays visible above the prayer cards. -->
         <LinearLayout
             android:id="@+id/widget_top_spacer"
             android:layout_width="match_parent"
@@ -169,7 +166,6 @@
             android:layout_weight="1"
             android:orientation="vertical" />
 
-        <!-- Prayer cards pinned to the bottom row. -->
         <LinearLayout
             android:id="@+id/widget_cards_row"
             android:layout_width="match_parent"
