@@ -7,12 +7,24 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.RectF
+import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import android.util.TypedValue
+import android.view.View
 import android.widget.RemoteViews
+import androidx.core.content.FileProvider
 import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.Executors
 import kotlin.math.max
 import kotlin.math.min
 
@@ -21,10 +33,12 @@ import kotlin.math.min
  * current/next prayer highlighted, and logged/missed status per card.
  *
  * The payload is written by Dart through MainActivity into private
- * SharedPreferences, then this provider re-renders on a minute tick so the
- * countdown/progress moves. When hero-scene animation is enabled (and the
- * selected style is not the static minimal gradient), the background bitmap is
- * redrawn with a time-based phase to reflect movement.
+ * SharedPreferences, then this provider re-renders on a short tick so the
+ * countdown and hero-scene phase keep moving.
+ *
+ * The background is a [android.widget.ViewFlipper] of full-size PNG frames.
+ * Frames are shared as FileProvider URIs so the launcher can animate locally
+ * without stuffing large bitmaps through the binder.
  */
 class PrayerWidgetProvider : AppWidgetProvider() {
 
@@ -34,7 +48,7 @@ class PrayerWidgetProvider : AppWidgetProvider() {
         appWidgetIds: IntArray,
     ) {
         for (id in appWidgetIds) {
-            render(context, appWidgetManager, id)
+            safeRender(context, appWidgetManager, id)
         }
         scheduleTick(context)
         super.onUpdate(context, appWidgetManager, appWidgetIds)
@@ -51,15 +65,54 @@ class PrayerWidgetProvider : AppWidgetProvider() {
     }
 
     override fun onReceive(context: Context, intent: Intent) {
-        super.onReceive(context, intent)
-        when (intent.action) {
-            ACTION_REFRESH,
-            Intent.ACTION_BOOT_COMPLETED,
-            Intent.ACTION_MY_PACKAGE_REPLACED,
-            "android.intent.action.QUICKBOOT_POWERON",
-            "com.htc.intent.action.QUICKBOOT_POWERON",
-            -> refreshAll(context)
+        val action = intent.action
+        val widgetAction = action == ACTION_REFRESH ||
+            action == AppWidgetManager.ACTION_APPWIDGET_UPDATE ||
+            action == AppWidgetManager.ACTION_APPWIDGET_OPTIONS_CHANGED ||
+            action == Intent.ACTION_BOOT_COMPLETED ||
+            action == Intent.ACTION_MY_PACKAGE_REPLACED ||
+            action == "android.intent.action.QUICKBOOT_POWERON" ||
+            action == "com.htc.intent.action.QUICKBOOT_POWERON"
+        if (!widgetAction) {
+            super.onReceive(context, intent)
+            return
         }
+        val pending = goAsync()
+        val app = context.applicationContext
+        worker.execute {
+            try {
+                super.onReceive(app, intent)
+                when (action) {
+                    ACTION_REFRESH,
+                    Intent.ACTION_BOOT_COMPLETED,
+                    Intent.ACTION_MY_PACKAGE_REPLACED,
+                    "android.intent.action.QUICKBOOT_POWERON",
+                    "com.htc.intent.action.QUICKBOOT_POWERON",
+                    -> refreshAll(app)
+                }
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: android.os.Bundle,
+    ) {
+        safeRender(context, appWidgetManager, appWidgetId)
+        scheduleTick(context)
+    }
+
+    private fun safeRender(
+        context: Context,
+        manager: AppWidgetManager,
+        appWidgetId: Int,
+    ) {
+        runCatching { render(context, manager, appWidgetId) }
+            .onFailure { renderFallback(context, manager, appWidgetId) }
     }
 
     private fun render(
@@ -68,25 +121,23 @@ class PrayerWidgetProvider : AppWidgetProvider() {
         appWidgetId: Int,
     ) {
         val views = RemoteViews(context.packageName, R.layout.widget_prayer_times)
-        val raw = context
-            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_SNAPSHOT, null)
-        val snapshot = raw?.let { runCatching { JSONObject(it) }.getOrNull() }
+        views.setOnClickPendingIntent(R.id.widget_root, openTodayIntent(context))
 
-        val openApp = Intent(context, MainActivity::class.java).apply {
-            action = ACTION_OPEN_TODAY
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-        }
-        val pending = PendingIntent.getActivity(
-            context,
-            0,
-            openApp,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        views.setOnClickPendingIntent(R.id.widget_root, pending)
+        val snapshot = readSnapshot(context)
+        bindContent(context, views, snapshot)
+        runCatching { bindScene(context, manager, appWidgetId, views, snapshot) }
+            .onFailure { bindSceneFallback(views) }
 
+        manager.updateAppWidget(appWidgetId, views)
+    }
+
+    /** Text, countdown and the five prayer cards. */
+    private fun bindContent(
+        context: Context,
+        views: RemoteViews,
+        snapshot: JSONObject?,
+    ) {
         if (snapshot == null) {
-            views.setImageViewResource(R.id.widget_scene, R.drawable.widget_card_background)
             views.setTextViewText(R.id.widget_title, context.getString(R.string.prayer_widget_title))
             views.setTextViewText(R.id.widget_countdown, "افتح التطبيق لتحديث المواقيت")
             views.setProgressBar(R.id.widget_progress, 1000, 0, false)
@@ -96,31 +147,8 @@ class PrayerWidgetProvider : AppWidgetProvider() {
                 views.setTextViewText(rowStatus(i), "")
                 views.setInt(rowCard(i), "setBackgroundResource", R.drawable.widget_prayer_card)
             }
-            manager.updateAppWidget(appWidgetId, views)
             return
         }
-
-        val sceneStyle = snapshot.optString(KEY_SCENE_STYLE, "retro_pixel")
-        val sceneAnimated = snapshot.optBoolean(KEY_SCENE_ANIMATED, true)
-        val timespan = snapshot.optString(KEY_TIMESPAN, "night")
-        val timespanProgress = snapshot.optDouble(KEY_TIMESPAN_PROGRESS, 0.0).toFloat()
-
-        val options = manager.getAppWidgetOptions(appWidgetId)
-        val widthDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH) ?: 320
-        val heightDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT) ?: 140
-        val density = context.resources.displayMetrics.density
-        val bitmapWidth = max(480, (widthDp * density).toInt())
-        val bitmapHeight = max(220, (heightDp * density).toInt())
-        val scene = PrayerWidgetSceneRenderer.render(
-            width = bitmapWidth,
-            height = bitmapHeight,
-            styleKey = sceneStyle,
-            animated = sceneAnimated,
-            timespanKey = timespan,
-            progress = timespanProgress,
-            nowMillis = System.currentTimeMillis(),
-        )
-        views.setImageViewBitmap(R.id.widget_scene, scene)
 
         val nextIndex = snapshot.optInt(KEY_NEXT_INDEX, -1)
         val prayers = snapshot.optJSONArray(KEY_PRAYERS)
@@ -140,8 +168,6 @@ class PrayerWidgetProvider : AppWidgetProvider() {
                 "setBackgroundResource",
                 if (isNext) R.drawable.widget_prayer_card_next else R.drawable.widget_prayer_card,
             )
-            // Emphasize the active/next card (animated feel comes from the moving
-            // scene + countdown/progress; RemoteViews cannot animate text size).
             views.setTextViewTextSize(rowName(i), TypedValue.COMPLEX_UNIT_SP, if (isNext) 13f else 12f)
             views.setTextViewTextSize(rowTime(i), TypedValue.COMPLEX_UNIT_SP, if (isNext) 11f else 10f)
         }
@@ -151,6 +177,7 @@ class PrayerWidgetProvider : AppWidgetProvider() {
         val start = snapshot.optLong(KEY_NEXT_START, 0L)
         val end = snapshot.optLong(KEY_NEXT_END, 0L)
         val now = System.currentTimeMillis()
+        val namePart = if (nextName.isEmpty()) "" else " $nextName"
 
         views.setTextViewText(R.id.widget_title, "مواقيت الصلاة")
 
@@ -158,33 +185,145 @@ class PrayerWidgetProvider : AppWidgetProvider() {
             val remainingMinutes = max(0L, (end - now + 59_999L) / 60_000L).toInt()
             val span = max(1L, end - start)
             val progress = min(1000, max(0, ((now - start) * 1000 / span).toInt()))
-            val namePart = if (nextName.isEmpty()) "" else " $nextName"
             views.setTextViewText(
                 R.id.widget_countdown,
                 "$modeLabel$namePart · ${toArabicDigits(remainingMinutes)} د",
             )
             views.setProgressBar(R.id.widget_progress, 1000, progress, false)
         } else if (nextIndex in 0..4 && end > 0L && now >= end) {
-            val namePart = if (nextName.isEmpty()) "" else " $nextName"
             views.setTextViewText(R.id.widget_countdown, "$modeLabel$namePart الآن")
             views.setProgressBar(R.id.widget_progress, 1000, 1000, false)
         } else {
-            val namePart = if (nextName.isEmpty()) "" else " $nextName"
             views.setTextViewText(R.id.widget_countdown, "$modeLabel$namePart")
             views.setProgressBar(R.id.widget_progress, 1000, 0, false)
         }
-
-        manager.updateAppWidget(appWidgetId, views)
     }
 
-    override fun onAppWidgetOptionsChanged(
+    /** Write sharp frames to cache and point the ViewFlipper at those files. */
+    private fun bindScene(
         context: Context,
-        appWidgetManager: AppWidgetManager,
+        manager: AppWidgetManager,
         appWidgetId: Int,
-        newOptions: android.os.Bundle,
+        views: RemoteViews,
+        snapshot: JSONObject?,
     ) {
-        render(context, appWidgetManager, appWidgetId)
-        scheduleTick(context)
+        val size = sceneBitmapSize(context, manager, appWidgetId)
+        val density = context.resources.displayMetrics.density
+        val radius = 16f * density
+
+        val style = snapshot?.optString("sceneStyle", "retro_pixel")
+            ?.takeIf { it.isNotEmpty() } ?: "retro_pixel"
+        val animated = snapshot?.optBoolean("sceneAnimated", true) ?: true
+        val timespan = snapshot?.optString("timespan", "night")
+            ?.takeIf { it.isNotEmpty() } ?: "night"
+        val progress = (snapshot?.optDouble("timespanProgress", 0.0) ?: 0.0)
+            .toFloat()
+            .coerceIn(0f, 1f)
+
+        val hasSnapshot = snapshot != null
+        val effectiveStyle = if (hasSnapshot) style else "minimal_gradient"
+        val animating = hasSnapshot && animated && effectiveStyle != "minimal_gradient"
+        val frameCount = if (animating) FRAME_COUNT else 1
+        val generation = System.currentTimeMillis()
+        val dir = File(context.cacheDir, "widget_scene").apply { mkdirs() }
+
+        for (i in 0 until FRAME_COUNT) {
+            val viewId = frameId(i)
+            if (i >= frameCount) {
+                views.setViewVisibility(viewId, View.GONE)
+                continue
+            }
+            val phaseMillis = if (animating) {
+                i * PrayerWidgetSceneRenderer.PHASE_PERIOD_MS / FRAME_COUNT
+            } else {
+                0L
+            }
+            val rendered = PrayerWidgetSceneRenderer.render(
+                width = size.widthPx,
+                height = size.heightPx,
+                styleKey = effectiveStyle,
+                animated = animating,
+                timespanKey = timespan,
+                progress = progress,
+                nowMillis = phaseMillis,
+            )
+            val rounded = roundScene(rendered, radius.coerceAtLeast(8f))
+            val file = File(dir, "w${appWidgetId}_${generation}_$i.png")
+            file.outputStream().use { out ->
+                rounded.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+            rounded.recycle()
+            val uri = FileProvider.getUriForFile(context, fileAuthority(context), file)
+            grantSceneUri(context, uri)
+            views.setViewVisibility(viewId, View.VISIBLE)
+            views.setImageViewUri(viewId, uri)
+        }
+        views.setInt(
+            R.id.widget_scene,
+            "setFlipInterval",
+            if (animating) FLIP_INTERVAL_MS else 3_600_000,
+        )
+        pruneOldFrames(dir, appWidgetId, generation)
+    }
+
+    private fun bindSceneFallback(views: RemoteViews) {
+        views.setInt(R.id.widget_scene, "setFlipInterval", 3_600_000)
+        for (i in 0 until FRAME_COUNT) {
+            val viewId = frameId(i)
+            views.setViewVisibility(viewId, if (i == 0) View.VISIBLE else View.GONE)
+            views.setImageViewResource(viewId, R.drawable.widget_card_background)
+        }
+    }
+
+    private data class SceneSize(
+        val widthDp: Int,
+        val widthPx: Int,
+        val heightPx: Int,
+    )
+
+    /** Render at the widget's real pixel size so fitXY does not blur the scene. */
+    private fun sceneBitmapSize(
+        context: Context,
+        manager: AppWidgetManager,
+        appWidgetId: Int,
+    ): SceneSize {
+        val metrics = context.resources.displayMetrics
+        val density = metrics.density.coerceAtLeast(1f)
+        val options = runCatching { manager.getAppWidgetOptions(appWidgetId) }.getOrNull()
+        val minW = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) ?: 0
+        val maxW = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH) ?: 0
+        val minH = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT) ?: 0
+        val maxH = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT) ?: 0
+        val widthDp = max(minW, maxW).takeIf { it > 0 } ?: 320
+        val heightDp = max(minH, maxH).takeIf { it > 0 } ?: 140
+        val width = (widthDp * density).toInt().coerceIn(200, metrics.widthPixels.coerceAtLeast(200))
+        val height = (heightDp * density).toInt().coerceIn(120, metrics.heightPixels.coerceAtLeast(120))
+        return SceneSize(widthDp = widthDp, widthPx = width, heightPx = height)
+    }
+
+    private fun renderFallback(
+        context: Context,
+        manager: AppWidgetManager,
+        appWidgetId: Int,
+    ) {
+        val views = RemoteViews(context.packageName, R.layout.widget_prayer_times)
+        views.setOnClickPendingIntent(R.id.widget_root, openTodayIntent(context))
+        bindContent(context, views, readSnapshot(context))
+        bindSceneFallback(views)
+        runCatching { manager.updateAppWidget(appWidgetId, views) }
+    }
+
+    private fun openTodayIntent(context: Context): PendingIntent {
+        val openApp = Intent(context, MainActivity::class.java).apply {
+            action = ACTION_OPEN_TODAY
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        return PendingIntent.getActivity(
+            context,
+            0,
+            openApp,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 
     private fun rowCard(i: Int) = when (i) {
@@ -254,10 +393,6 @@ class PrayerWidgetProvider : AppWidgetProvider() {
         private const val KEY_NEXT_NAME = "nextName"
         private const val KEY_NEXT_START = "nextStartMillis"
         private const val KEY_NEXT_END = "nextEndMillis"
-        private const val KEY_SCENE_STYLE = "sceneStyle"
-        private const val KEY_SCENE_ANIMATED = "sceneAnimated"
-        private const val KEY_TIMESPAN = "timespan"
-        private const val KEY_TIMESPAN_PROGRESS = "timespanProgress"
 
         private const val STATUS_UPCOMING = 0
         private const val STATUS_ACTIVE = 1
@@ -274,6 +409,73 @@ class PrayerWidgetProvider : AppWidgetProvider() {
             refreshAll(context)
         }
 
+        /** Last snapshot written by Dart, or null when the app never synced. */
+        fun readSnapshot(context: Context): JSONObject? {
+            val raw = context
+                .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(KEY_SNAPSHOT, null) ?: return null
+            return runCatching { JSONObject(raw) }.getOrNull()
+        }
+
+        private const val FRAME_COUNT = 12
+        private const val FLIP_INTERVAL_MS = 375
+        private val worker = Executors.newSingleThreadExecutor()
+
+        private fun fileAuthority(context: Context) = "${context.packageName}.widgetscene"
+
+        private fun frameId(i: Int) = when (i) {
+            0 -> R.id.widget_scene_0
+            1 -> R.id.widget_scene_1
+            2 -> R.id.widget_scene_2
+            3 -> R.id.widget_scene_3
+            4 -> R.id.widget_scene_4
+            5 -> R.id.widget_scene_5
+            6 -> R.id.widget_scene_6
+            7 -> R.id.widget_scene_7
+            8 -> R.id.widget_scene_8
+            9 -> R.id.widget_scene_9
+            10 -> R.id.widget_scene_10
+            else -> R.id.widget_scene_11
+        }
+
+        private fun grantSceneUri(context: Context, uri: Uri) {
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+            val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            val launchers = context.packageManager.queryIntentActivities(
+                home,
+                PackageManager.MATCH_DEFAULT_ONLY,
+            )
+            for (info in launchers) {
+                runCatching {
+                    context.grantUriPermission(info.activityInfo.packageName, uri, flags)
+                }
+            }
+            runCatching { context.grantUriPermission("com.miui.home", uri, flags) }
+        }
+
+        private fun pruneOldFrames(dir: File, appWidgetId: Int, keepGeneration: Long) {
+            val prefix = "w${appWidgetId}_"
+            dir.listFiles()?.forEach { file ->
+                val name = file.name
+                if (name.startsWith(prefix) && !name.startsWith("w${appWidgetId}_${keepGeneration}_")) {
+                    runCatching { file.delete() }
+                }
+            }
+        }
+
+        /** Clip a scene frame to the widget's rounded corners. */
+        fun roundScene(source: Bitmap, radiusPx: Float): Bitmap {
+            val out = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(out)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+            val rect = RectF(0f, 0f, source.width.toFloat(), source.height.toFloat())
+            canvas.drawRoundRect(rect, radiusPx, radiusPx, paint)
+            paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+            canvas.drawBitmap(source, 0f, 0f, paint)
+            if (source !== out) source.recycle()
+            return out
+        }
+
         /** Re-render all installed widgets from the last snapshot. */
         fun refreshAll(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
@@ -281,8 +483,9 @@ class PrayerWidgetProvider : AppWidgetProvider() {
                 ComponentName(context, PrayerWidgetProvider::class.java),
             )
             if (ids.isEmpty()) return
+            val provider = PrayerWidgetProvider()
             for (id in ids) {
-                PrayerWidgetProvider().render(context, manager, id)
+                provider.safeRender(context, manager, id)
             }
             scheduleTick(context)
         }
@@ -299,40 +502,51 @@ class PrayerWidgetProvider : AppWidgetProvider() {
             )
         }
 
-        private fun currentSnapshot(context: Context): JSONObject? {
-            val raw = context
-                .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .getString(KEY_SNAPSHOT, null) ?: return null
-            return runCatching { JSONObject(raw) }.getOrNull()
-        }
-
-        private fun tickIntervalMillis(context: Context): Long {
-            val snapshot = currentSnapshot(context) ?: return 60_000L
-            val style = snapshot.optString(KEY_SCENE_STYLE, "retro_pixel")
-            val animated = snapshot.optBoolean(KEY_SCENE_ANIMATED, true)
-            // RemoteViews cannot run Flutter's AnimationController. We redraw the
-            // same scene math with a phase derived from wall-clock (4500ms period,
-            // identical to the app). Animated styles tick more often so movement is
-            // visible; minimal gradient is static and only needs the minute tick.
-            return if (animated && style != "minimal_gradient") 8_000L else 60_000L
-        }
-
         fun scheduleTick(context: Context) {
-            val interval = tickIntervalMillis(context)
+            val interval = 60_000L
             val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
             val pending = refreshIntent(context)
             val triggerAt = SystemClock.elapsedRealtime() + interval
-            // Exact/inexact based on platform; this is a visual refresh, not a prayer alarm.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                alarm.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME, triggerAt, pending)
-            } else {
-                alarm.set(AlarmManager.ELAPSED_REALTIME, triggerAt, pending)
+            runCatching {
+                when {
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+                        if (alarm.canScheduleExactAlarms()) {
+                            alarm.setExactAndAllowWhileIdle(
+                                AlarmManager.ELAPSED_REALTIME,
+                                triggerAt,
+                                pending,
+                            )
+                        } else {
+                            alarm.setAndAllowWhileIdle(
+                                AlarmManager.ELAPSED_REALTIME,
+                                triggerAt,
+                                pending,
+                            )
+                        }
+                    }
+
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.M -> {
+                        alarm.setExactAndAllowWhileIdle(
+                            AlarmManager.ELAPSED_REALTIME,
+                            triggerAt,
+                            pending,
+                        )
+                    }
+
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT -> {
+                        alarm.setExact(AlarmManager.ELAPSED_REALTIME, triggerAt, pending)
+                    }
+
+                    else -> {
+                        alarm.set(AlarmManager.ELAPSED_REALTIME, triggerAt, pending)
+                    }
+                }
             }
         }
 
         fun cancelTick(context: Context) {
             val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            alarm.cancel(refreshIntent(context))
+            runCatching { alarm.cancel(refreshIntent(context)) }
         }
     }
 }

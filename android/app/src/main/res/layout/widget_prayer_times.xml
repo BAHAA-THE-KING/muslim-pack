@@ -3,15 +3,115 @@
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@drawable/widget_card_background"
     android:layoutDirection="rtl">
 
-    <ImageView
+    <!-- ViewFlipper is RemoteViews-safe on this launcher. Frames are file URIs,
+         so the scene stays sharp and the launcher can loop them locally. -->
+    <ViewFlipper
         android:id="@+id/widget_scene"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:contentDescription="@null"
-        android:scaleType="fitXY"
-        android:src="@drawable/widget_card_background" />
+        android:autoStart="true"
+        android:flipInterval="375"
+        android:animateFirstView="false">
+
+        <ImageView
+            android:id="@+id/widget_scene_0"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_card_background" />
+
+        <ImageView
+            android:id="@+id/widget_scene_1"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_card_background" />
+
+        <ImageView
+            android:id="@+id/widget_scene_2"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_card_background" />
+
+        <ImageView
+            android:id="@+id/widget_scene_3"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_card_background" />
+
+        <ImageView
+            android:id="@+id/widget_scene_4"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_card_background" />
+
+        <ImageView
+            android:id="@+id/widget_scene_5"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_card_background" />
+
+        <ImageView
+            android:id="@+id/widget_scene_6"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_card_background" />
+
+        <ImageView
+            android:id="@+id/widget_scene_7"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_card_background" />
+
+        <ImageView
+            android:id="@+id/widget_scene_8"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_card_background" />
+
+        <ImageView
+            android:id="@+id/widget_scene_9"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_card_background" />
+
+        <ImageView
+            android:id="@+id/widget_scene_10"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_card_background" />
+
+        <ImageView
+            android:id="@+id/widget_scene_11"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:scaleType="fitXY"
+            android:src="@drawable/widget_card_background" />
+    </ViewFlipper>
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -62,10 +162,12 @@
 
         <!-- Empty space above the cards. When the widget is tall this fills the
              top rows; when it is only one row tall this collapses to 0. -->
-        <Space
+        <LinearLayout
+            android:id="@+id/widget_top_spacer"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1" />
+            android:layout_weight="1"
+            android:orientation="vertical" />
 
         <!-- Prayer cards pinned to the bottom row. -->
         <LinearLayout
@@ -80,7 +182,7 @@
             <LinearLayout
                 android:id="@+id/widget_card_0"
                 android:layout_width="0dp"
-                android:layout_height="match_parent"
+                android:layout_height="wrap_content"
                 android:layout_marginEnd="3dp"
                 android:layout_weight="1"
                 android:background="@drawable/widget_prayer_card"
@@ -126,7 +228,7 @@
             <LinearLayout
                 android:id="@+id/widget_card_1"
                 android:layout_width="0dp"
-                android:layout_height="match_parent"
+                android:layout_height="wrap_content"
                 android:layout_marginEnd="3dp"
                 android:layout_weight="1"
                 android:background="@drawable/widget_prayer_card"
@@ -172,7 +274,7 @@
             <LinearLayout
                 android:id="@+id/widget_card_2"
                 android:layout_width="0dp"
-                android:layout_height="match_parent"
+                android:layout_height="wrap_content"
                 android:layout_marginEnd="3dp"
                 android:layout_weight="1"
                 android:background="@drawable/widget_prayer_card"
@@ -218,7 +320,7 @@
             <LinearLayout
                 android:id="@+id/widget_card_3"
                 android:layout_width="0dp"
-                android:layout_height="match_parent"
+                android:layout_height="wrap_content"
                 android:layout_marginEnd="3dp"
                 android:layout_weight="1"
                 android:background="@drawable/widget_prayer_card"
@@ -264,7 +366,7 @@
             <LinearLayout
                 android:id="@+id/widget_card_4"
                 android:layout_width="0dp"
-                android:layout_height="match_parent"
+                android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:background="@drawable/widget_prayer_card"
                 android:gravity="center"
