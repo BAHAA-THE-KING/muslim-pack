@@ -1,15 +1,16 @@
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Text
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.dp
@@ -21,16 +22,16 @@ fun DayCycleView(
     progress: Int,
     modifier: Modifier = Modifier
 ) {
-    val clamped = progress.coerceIn(0, 99)
-    val t = clamped / 99f
+    val step = ((progress % 100) + 100) % 100 // Safe 0..99
+    val t = step / 100f // 0.00 to 0.99; 1.00 == 0.00 seamlessly
 
-    val stops = listOf(0f, 0.33f, 0.66f, 0.85f, 1f)
+    val stops = listOf(0f, 0.30f, 0.62f, 0.84f, 1f)
     val skyTopColors = listOf(
-        Color(0xFF4A90E2), // Morning
-        Color(0xFF1E88E5), // Afternoon
-        Color(0xFF2C1E4A), // Evening
-        Color(0xFF090D1A), // Night
-        Color(0xFF4A90E2)  // Wrap to Morning
+        Color(0xFF4A90E2), // Morning (0)
+        Color(0xFF1E88E5), // Afternoon (30)
+        Color(0xFF2C1E4A), // Evening (62)
+        Color(0xFF090D1A), // Night (84)
+        Color(0xFF4A90E2)  // Wraps to Morning (100 -> 0)
     )
     val skyBottomColors = listOf(
         Color(0xFFFFB787),
@@ -70,15 +71,15 @@ fun DayCycleView(
             )
         )
 
-        // Night visibility factor (70..99)
+        // Night visibility factor (0 at step 68 and 0 at step 100/0)
         val nightAlpha = when {
-            clamped < 70 -> 0f
-            clamped < 78 -> (clamped - 70) / 8f
-            clamped > 94 -> (99 - clamped) / 5f
+            step < 68 -> 0f
+            step < 76 -> (step - 68) / 8f
+            step > 92 -> (100 - step) / 8f
             else -> 1f
         }
 
-        // 2. Stars at Night
+        // 2. Twinkling Stars (periodic over 2π so t=0 and t=1 match)
         if (nightAlpha > 0f) {
             val starCoords = listOf(
                 Offset(0.12f, 0.14f),
@@ -91,7 +92,7 @@ fun DayCycleView(
                 Offset(0.76f, 0.34f)
             )
             starCoords.forEachIndexed { index, pos ->
-                val twinkle = 0.6f + 0.4f * sin((clamped * 0.5) + index).toFloat()
+                val twinkle = 0.65f + 0.35f * sin((t * 2.0 * PI * 6.0) + index).toFloat()
                 drawCircle(
                     color = Color.White.copy(alpha = nightAlpha * 0.85f),
                     radius = (if (index % 2 == 0) 2.2.dp.toPx() else 1.5.dp.toPx()) * twinkle,
@@ -100,25 +101,25 @@ fun DayCycleView(
             }
         }
 
-        // 3. Shooting Meteors (middle of the night: progress 80..94)
-        if (clamped in 80..94) {
+        // 3. Shooting Meteors (middle of the night: step 78..92)
+        if (step in 78..92) {
             drawMeteor(
-                localProgress = (clamped - 80) / 10f,
+                localProgress = (step - 78) / 10f,
                 start = Offset(w * 0.78f, h * 0.08f),
                 end = Offset(w * 0.32f, h * 0.42f)
             )
             drawMeteor(
-                localProgress = (clamped - 84) / 10f,
+                localProgress = (step - 82) / 10f,
                 start = Offset(w * 0.92f, h * 0.16f),
                 end = Offset(w * 0.48f, h * 0.48f)
             )
         }
 
-        // 4. Sun Arc (progress 0..74)
-        if (clamped <= 74) {
-            val sunNorm = clamped / 74f
+        // 4. Sun Arc (step 0..70, starts & ends below horizon)
+        if (step <= 70) {
+            val sunNorm = step / 70f
             val sunX = w * (0.12f + sunNorm * 0.76f)
-            val sunY = h * (0.68f - sin(sunNorm * PI).toFloat() * 0.50f)
+            val sunY = h * (0.76f - sin(sunNorm * PI).toFloat() * 0.58f)
 
             drawCircle(
                 color = Color(0xFFFFEB3B).copy(alpha = 0.25f),
@@ -132,11 +133,11 @@ fun DayCycleView(
             )
         }
 
-        // 5. Crescent Moon Arc (progress 70..99)
-        if (clamped >= 70) {
-            val moonNorm = (clamped - 70) / 29f
+        // 5. Crescent Moon Arc (step 68..100, starts & ends below horizon)
+        if (step >= 68) {
+            val moonNorm = (step - 68) / 32f
             val moonX = w * (0.18f + moonNorm * 0.64f)
-            val moonY = h * (0.62f - sin(moonNorm * PI).toFloat() * 0.44f)
+            val moonY = h * (0.76f - sin(moonNorm * PI).toFloat() * 0.56f)
 
             drawCircle(
                 color = Color(0xFFF4F6F0),
@@ -150,13 +151,14 @@ fun DayCycleView(
             )
         }
 
-        // 6. Flat Drifting Clouds
-        val cloudAlpha = (1f - nightAlpha * 0.75f).coerceIn(0.2f, 1f) * 0.85f
+        // 6. Seamless Bubbly Flat Clouds
+        val cloudAlpha = (1f - nightAlpha * 0.75f).coerceIn(0.2f, 1f) * 0.88f
         val cloudColor = Color.White.copy(alpha = cloudAlpha)
-        val cloudShift1 = ((t * w * 0.6f) % (w + 120f)) - 60f
-        val cloudShift2 = (((t * w * 0.4f) + w * 0.5f) % (w + 120f)) - 60f
+        val cloudTrack = w + 160f
+        val cloudShift1 = ((t * cloudTrack * 1f) % cloudTrack) - 80f
+        val cloudShift2 = (((t * cloudTrack * 1f) + cloudTrack * 0.5f) % cloudTrack) - 80f
         drawFlatCloud(Offset(cloudShift1, h * 0.22f), 1.0f, cloudColor)
-        drawFlatCloud(Offset(cloudShift2, h * 0.33f), 0.75f, cloudColor)
+        drawFlatCloud(Offset(cloudShift2, h * 0.34f), 0.75f, cloudColor)
 
         // 7. Back 2D Flat Hill Layer
         val backHillPath = Path().apply {
@@ -233,22 +235,50 @@ private fun DrawScope.drawMeteor(
 }
 
 private fun DrawScope.drawFlatCloud(pos: Offset, scale: Float, color: Color) {
-    val w = 64.dp.toPx() * scale
-    val h = 18.dp.toPx() * scale
-    drawRoundRect(
-        color = color,
-        topLeft = Offset(pos.x - w / 2f, pos.y - h / 2f),
-        size = Size(w, h),
-        cornerRadius = CornerRadius(9.dp.toPx() * scale)
+    val puffs = listOf(
+        Triple(-24f, 2f, 11f),
+        Triple(-12f, -5f, 15f),
+        Triple(2f, -9f, 18f),
+        Triple(16f, -4f, 14f),
+        Triple(26f, 3f, 10f)
     )
-    drawCircle(
-        color = color,
-        radius = 12.dp.toPx() * scale,
-        center = Offset(pos.x - 10.dp.toPx() * scale, pos.y - 7.dp.toPx() * scale)
-    )
-    drawCircle(
-        color = color,
-        radius = 10.dp.toPx() * scale,
-        center = Offset(pos.x + 8.dp.toPx() * scale, pos.y - 5.dp.toPx() * scale)
-    )
+
+    val baseW = 52.dp.toPx() * scale
+    val baseH = 14.dp.toPx() * scale
+    val baseCenterX = pos.x + 1.dp.toPx() * scale
+    val baseCenterY = pos.y + 6.dp.toPx() * scale
+
+    // Union all bubbles and rounded base into one path so semi-transparent night clouds have no seams
+    val cloudPath = Path().apply {
+        addRoundRect(
+            RoundRect(
+                rect = Rect(
+                    left = baseCenterX - baseW / 2f,
+                    top = baseCenterY - baseH / 2f,
+                    right = baseCenterX + baseW / 2f,
+                    bottom = baseCenterY + baseH / 2f
+                ),
+                cornerRadius = CornerRadius(7.dp.toPx() * scale)
+            )
+        )
+    }
+
+    puffs.forEach { (dx, dy, r) ->
+        val radiusPx = r.dp.toPx() * scale
+        val cx = pos.x + dx.dp.toPx() * scale
+        val cy = pos.y + dy.dp.toPx() * scale
+        val bubblePath = Path().apply {
+            addOval(
+                Rect(
+                    left = cx - radiusPx,
+                    top = cy - radiusPx,
+                    right = cx + radiusPx,
+                    bottom = cy + radiusPx
+                )
+            )
+        }
+        cloudPath.op(cloudPath, bubblePath, PathOperation.Union)
+    }
+
+    drawPath(path = cloudPath, color = color)
 }
