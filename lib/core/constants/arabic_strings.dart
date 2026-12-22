@@ -33,6 +33,7 @@ class ArabicStrings {
   static const fajr = 'الفجر';
   static const sunrise = 'الشروق';
   static const dhuhr = 'الظهر';
+
   /// Jumu'ah replaces Dhuhr on Fridays. Notification templates already say
   /// "صلاة %s", so the bare name keeps those sentences natural.
   static const fridayPrayer = 'الجمعة';
@@ -134,6 +135,26 @@ class ArabicStrings {
   static const noPrayersForDay = 'لا توجد صلوات مسجلة لهذا اليوم';
   static const tapDayToInspect = 'اضغط على أي يوم لعرض تفاصيله وتعديل حالته.';
   static const calendarSunnahStarsLegend = 'سنن منجزة';
+
+  // Prayer streaks
+  static const streakGold = 'ذهبي';
+  static const streakSilver = 'فضي';
+  static const streakGoldHint = 'صلوات متتالية في وقتها';
+  static const streakSilverHint = 'صلوات متتالية مع قضاء مشروط';
+  static const streakSilverPending = 'بانتظار الصلاة التالية';
+  static const streakBest = 'الأفضل';
+  static const streakRulesTitle = 'كيف تُحسب السلسلة';
+  static const streakRulesBody = '''
+تُحسب السلسلة لكل صلاة فرض على حدة، بالترتيب: الفجر ثم الظهر ثم العصر ثم المغرب ثم العشاء ثم فجر اليوم التالي. العشاء تبقى على يومها حتى بعد منتصف الليل.
+
+الذهبي: سلسلة صلوات سُجّلت في وقتها فقط. أي قضاء أو فوات يعيد الذهبي إلى صفر. تسجيل "صليتها بوقتها" ولو متأخراً يمدّ الذهبي والفضي معاً.
+
+الفضي: نفس السلسلة، مع السماح بقضاء واحد في الوسط إذا تحققت ثلاثة شروط معاً:
+• الصلاة التي قبل القضاء سُجّلت في وقتها. القضاء لا يبدأ سلسلة فضية، ولا يجوز قضاءان متتاليان.
+• الصلاة التي بعد القضاء سُجّلت في وقتها، أو ما زالت قادمة أو حالية. في هذه الحالة تبقى السلسلة معلّقة حتى تُحسم الصلاة التالية.
+• وقت تسجيل القضاء يقع داخل نافذة الصلاة التالية.
+
+القضاء المتأخر ما زال يسدّد الدين، لكنه لا يُبقي الفضي. القضاء من رصيد الفوائت القديمة لا يؤثر على السلسلة. الصلاة الحالية التي لم تُسجَّل بعد لا تقطع السلسلة، أما الفائتة فتقطعها. السنن والنوافل لا تدخل في الحساب.''';
   static const calendarMonthEmpty = 'لا توجد بيانات لهذا الشهر بعد.';
 
   // Qada
@@ -331,14 +352,12 @@ class ArabicStrings {
   static const autoBackupSchedule = 'الموعد';
   static const autoBackupScheduleValue = '00:00 يومياً';
   static const autoBackupRetention = 'الاحتفاظ';
-  static const autoBackupRetentionValue =
-      'جميع النسخ تبقى ولا تُحذف تلقائياً';
+  static const autoBackupRetentionValue = 'جميع النسخ تبقى ولا تُحذف تلقائياً';
   static const autoBackupLastAt = 'آخر نسخة تلقائية';
   static const autoBackupNoneYet = 'لا توجد نسخة بعد';
   static const autoBackupPermissionNeeded =
       'النسخ التلقائي يحتاج إذن الوصول إلى الملفات';
-  static const autoBackupPermissionDenied =
-      'لم يتم منح إذن الوصول إلى الملفات';
+  static const autoBackupPermissionDenied = 'لم يتم منح إذن الوصول إلى الملفات';
   static const autoBackupGrantPermission = 'منح الإذن';
   static const autoBackupHubNeedsPermission = 'يحتاج إذن الوصول';
   static const autoBackupListTitle = 'النسخ التلقائية';
@@ -379,8 +398,7 @@ class ArabicStrings {
   static const sunnahRemindDuhaWindow =
       'من بعد الشروق بربع ساعة إلى قبل الظهر بربع ساعة';
   static const sunnahRemindWitr = 'تذكير صلاة الوتر';
-  static const sunnahRemindWitrWindow =
-      'بعد العشاء بعشر دقائق إلى طلوع الفجر';
+  static const sunnahRemindWitrWindow = 'بعد العشاء بعشر دقائق إلى طلوع الفجر';
   static const sunnahRemindQiyam = 'تذكير قيام الليل';
   static const sunnahRemindQiyamWindow =
       'من بداية الثلث الأخير من الليل إلى الفجر';

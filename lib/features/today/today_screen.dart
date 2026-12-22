@@ -19,6 +19,7 @@ import 'hero_scene/day_cycle_view.dart';
 import 'hero_scene/hero_scene_background.dart';
 import 'hero_scene/hero_scene_palettes.dart';
 import 'nawafil_card.dart';
+import 'prayer_streak_card.dart';
 import 'sunnah_widgets.dart';
 
 class TodayScreen extends ConsumerWidget {
@@ -69,6 +70,8 @@ class _TodayBody extends ConsumerWidget {
             gregorian: gregorian,
             hijri: hijri.formatted,
           ),
+          const SizedBox(height: 12),
+          PrayerStreakCard(summary: state.streak),
           const SizedBox(height: 14),
           if (state.crossMidnightIshaPending) ...[
             _CrossMidnightBanner(state: state),
@@ -150,7 +153,9 @@ class _Header extends StatelessWidget {
               const SizedBox(width: 4),
               Flexible(
                 child: Text(
-                  location.isEmpty ? ArabicStrings.todayLocationUnavailable : location,
+                  location.isEmpty
+                      ? ArabicStrings.todayLocationUnavailable
+                      : location,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.labelLarge?.copyWith(
                     color: theme.colorScheme.onSecondaryContainer,
@@ -212,12 +217,8 @@ class _CrossMidnightBanner extends ConsumerWidget {
               ),
               const Spacer(),
               FilledButton.tonalIcon(
-                onPressed: () => _markDone(
-                  context,
-                  ref,
-                  PrayerType.isha,
-                  active.dateKey,
-                ),
+                onPressed: () =>
+                    _markDone(context, ref, PrayerType.isha, active.dateKey),
                 icon: const Icon(Icons.check_rounded),
                 label: const Text(ArabicStrings.prayedIsha),
               ),
@@ -398,31 +399,21 @@ class _HeroCardState extends ConsumerState<_HeroCard> {
             ),
             const SizedBox(height: 16),
             Text(
-              isActive
-                  ? ArabicStrings.timeLeft
-                  : ArabicStrings.nextReminderAt,
+              isActive ? ArabicStrings.timeLeft : ArabicStrings.nextReminderAt,
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: foreground.withValues(alpha: 0.88),
                 shadows: shadows,
               ),
             ),
             const SizedBox(height: 4),
-            _CountdownText(
-              target: target,
-              color: foreground,
-              shadows: shadows,
-            ),
+            _CountdownText(target: target, color: foreground, shadows: shadows),
             if (isActive) ...[
               const SizedBox(height: 16),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
-                  onPressed: () => _markDone(
-                    context,
-                    ref,
-                    prayer,
-                    activeDateKey!,
-                  ),
+                  onPressed: () =>
+                      _markDone(context, ref, prayer, activeDateKey!),
                   icon: const Icon(Icons.check_circle_rounded),
                   label: Text(
                     '${ArabicStrings.markPrayerDone} '
@@ -500,11 +491,7 @@ class _PrayerTimeline extends ConsumerWidget {
     for (final prayer in PrayerType.values) {
       rows.add(_PrayerRow(state: state, prayer: prayer));
       if (prayer == PrayerType.fajr) {
-        rows.add(
-          _SunriseRow(
-            sunrise: state.sunrise,
-          ),
-        );
+        rows.add(_SunriseRow(sunrise: state.sunrise));
       }
     }
     return Column(children: rows);
@@ -524,21 +511,15 @@ class _PrayerRow extends ConsumerWidget {
     final window = state.windows[prayer]!;
     final status = state.statusFor(prayer);
     final alertMode =
-        state.settings.prayerAlertModes[prayer] ??
-        PrayerAlertMode.notification;
+        state.settings.prayerAlertModes[prayer] ?? PrayerAlertMode.notification;
     final dateKey = state.dateKey;
     final now = state.now;
     final color = _statusColor(status, colors);
 
-    final isFriday =
-        DateKeys.fromDateKey(dateKey).weekday == DateTime.friday;
+    final isFriday = DateKeys.fromDateKey(dateKey).weekday == DateTime.friday;
     final settings = state.settings;
     final linked = settings.sunnahEnabled
-        ? SunnahCatalog.linkedForPrayer(
-            prayer,
-            settings,
-            isFriday: isFriday,
-          )
+        ? SunnahCatalog.linkedForPrayer(prayer, settings, isFriday: isFriday)
         : const <SunnahType>[];
     final showStrip =
         settings.sunnahEnabled && status.isCompleted && linked.isNotEmpty;
@@ -618,8 +599,9 @@ class _PrayerRow extends ConsumerWidget {
                           Divider(
                             height: 1,
                             thickness: 1,
-                            color: theme.colorScheme.outlineVariant
-                                .withValues(alpha: 0.35),
+                            color: theme.colorScheme.outlineVariant.withValues(
+                              alpha: 0.35,
+                            ),
                           ),
                           const SizedBox(height: 6),
                           Text(
@@ -638,8 +620,9 @@ class _PrayerRow extends ConsumerWidget {
                                   sunnah: type,
                                   entry: state.sunnahFor(type),
                                   isFriday: isFriday,
-                                  defaultRakahs: settings
-                                          .sunnahDefaultRakahs[type.dbKey] ??
+                                  defaultRakahs:
+                                      settings.sunnahDefaultRakahs[type
+                                          .dbKey] ??
                                       type.defaultRakahs,
                                   dateKey: dateKey,
                                 ),
@@ -751,11 +734,7 @@ class _TrailingStatus extends ConsumerWidget {
     final colors = context.prayerStatusColors;
     switch (status) {
       case PrayerStatus.upcoming:
-        return Icon(
-          Icons.schedule_rounded,
-          size: 20,
-          color: colors.upcoming,
-        );
+        return Icon(Icons.schedule_rounded, size: 20, color: colors.upcoming);
       case PrayerStatus.activePending:
         return FilledButton.tonal(
           style: FilledButton.styleFrom(
@@ -770,14 +749,22 @@ class _TrailingStatus extends ConsumerWidget {
       case PrayerStatus.qadaDone:
         return ActionChip(
           visualDensity: VisualDensity.compact,
-          avatar: Icon(Icons.check_circle_rounded, size: 18, color: colors.doneOnTime),
+          avatar: Icon(
+            Icons.check_circle_rounded,
+            size: 18,
+            color: colors.doneOnTime,
+          ),
           label: const Text(ArabicStrings.statusDoneOnTime),
           onPressed: () => _undoDone(context, ref, prayer, dateKey),
         );
       case PrayerStatus.missed:
         return ActionChip(
           visualDensity: VisualDensity.compact,
-          avatar: Icon(Icons.error_outline_rounded, size: 18, color: colors.missed),
+          avatar: Icon(
+            Icons.error_outline_rounded,
+            size: 18,
+            color: colors.missed,
+          ),
           label: const Text(ArabicStrings.missedBadge),
           onPressed: () => _showResolveSheet(context, ref, prayer, dateKey),
         );
@@ -801,7 +788,10 @@ class _QuickQadaCard extends ConsumerWidget {
           children: [
             Row(
               children: [
-                Icon(Icons.fact_check_rounded, color: theme.colorScheme.primary),
+                Icon(
+                  Icons.fact_check_rounded,
+                  color: theme.colorScheme.primary,
+                ),
                 const SizedBox(width: 8),
                 Text(
                   '${ArabicStrings.totalDebt}: ${debt.totalRemaining} ${ArabicStrings.prayerWord}',
@@ -833,7 +823,10 @@ class _QuickQadaCard extends ConsumerWidget {
                               result.healedDateKey != null
                                   ? ArabicStrings.qadaHealedCalendar
                                         .replaceFirst('%s', item.prayer.nameAr)
-                                        .replaceFirst('%s', result.healedDateKey!)
+                                        .replaceFirst(
+                                          '%s',
+                                          result.healedDateKey!,
+                                        )
                                   : ArabicStrings.qadaPaidCustom.replaceFirst(
                                       '%s',
                                       item.prayer.nameAr,
@@ -920,7 +913,8 @@ Future<void> _showAlertModePicker(
           for (final mode in PrayerAlertMode.values)
             ListTile(
               leading: Icon(switch (mode) {
-                PrayerAlertMode.notification => Icons.notifications_active_outlined,
+                PrayerAlertMode.notification =>
+                  Icons.notifications_active_outlined,
                 PrayerAlertMode.fullscreenAlarm => Icons.alarm_rounded,
                 PrayerAlertMode.silent => Icons.notifications_off_outlined,
               }),
@@ -964,27 +958,25 @@ Future<void> _showResolveSheet(
           ListTile(
             leading: const Icon(Icons.check_circle_outline_rounded),
             title: const Text(ArabicStrings.prayedOnTimeCorrection),
-            onTap: () => Navigator.of(context).pop(
-              SpecificResolveMode.prayedOnTimeCorrection,
-            ),
+            onTap: () =>
+                Navigator.of(context)
+                    .pop(SpecificResolveMode.prayedOnTimeCorrection),
           ),
           ListTile(
             leading: const Icon(Icons.replay_rounded),
             title: const Text(ArabicStrings.madeUpSpecificDayNow),
-            onTap: () => Navigator.of(context).pop(
-              SpecificResolveMode.madeUpSpecificDayNow,
-            ),
+            onTap: () =>
+                Navigator.of(context)
+                    .pop(SpecificResolveMode.madeUpSpecificDayNow),
           ),
         ],
       ),
     ),
   );
   if (mode == null) return;
-  await ref.read(todayProvider.notifier).resolveMissed(
-    dateKey: dateKey,
-    prayer: prayer,
-    mode: mode,
-  );
+  await ref
+      .read(todayProvider.notifier)
+      .resolveMissed(dateKey: dateKey, prayer: prayer, mode: mode);
   if (!context.mounted) return;
   messenger.showSnackBar(
     const SnackBar(content: Text(ArabicStrings.resolveDone)),

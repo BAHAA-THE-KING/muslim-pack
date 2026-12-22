@@ -12,6 +12,7 @@ import '../domain/models/app_settings.dart';
 import '../domain/models/backup_models.dart';
 import '../domain/models/daily_prayer_entry.dart';
 import '../domain/models/enums.dart';
+import '../domain/models/prayer_streak.dart';
 import '../domain/models/hero_scene_style.dart';
 import '../domain/models/qada_models.dart';
 import '../domain/models/sunnah_models.dart';
@@ -486,6 +487,7 @@ class TodayState {
     required this.debt,
     required this.sunrise,
     this.crossMidnightIshaEntry,
+    this.streak = PrayerStreakSummary.empty,
   });
 
   final String dateKey;
@@ -502,6 +504,7 @@ class TodayState {
   final QadaGlobalSummary debt;
   final DateTime sunrise;
   final DailyPrayerEntry? crossMidnightIshaEntry;
+  final PrayerStreakSummary streak;
 
   bool get hasCrossMidnightIsha => active != null && active!.dateKey != dateKey;
 
@@ -601,6 +604,15 @@ class TodayNotifier extends AsyncNotifier<TodayState> {
           .getEntry(active.dateKey, active.prayer);
     }
 
+    final streakHistory = await ref
+        .read(prayerRepositoryProvider)
+        .getBetween(settings.trackingStartDate, dateKey);
+    final streak = PrayerStreakCalculator.compute(
+      settings: settings,
+      entries: streakHistory,
+      now: instant,
+    );
+
     return TodayState(
       dateKey: dateKey,
       now: instant,
@@ -616,6 +628,7 @@ class TodayNotifier extends AsyncNotifier<TodayState> {
       debt: debt,
       sunrise: times.sunrise,
       crossMidnightIshaEntry: crossMidnightIshaEntry,
+      streak: streak,
     );
   }
 
@@ -767,6 +780,7 @@ class CalendarState {
     required this.qadaDoneCount,
     required this.missedCount,
     required this.trackingStartKey,
+    this.streak = PrayerStreakSummary.empty,
   });
 
   final DateTime month;
@@ -778,6 +792,7 @@ class CalendarState {
   final int qadaDoneCount;
   final int missedCount;
   final String trackingStartKey;
+  final PrayerStreakSummary streak;
 
   Map<PrayerType, PrayerStatus> statusesFor(String dateKey) =>
       statusesByDay[dateKey] ??
@@ -860,6 +875,16 @@ class CalendarNotifier extends AsyncNotifier<CalendarState> {
       cursor = cursor.add(const Duration(days: 1));
     }
 
+    final todayKey = DateKeys.todayKey(instant);
+    final streakHistory = await ref
+        .read(prayerRepositoryProvider)
+        .getBetween(settings.trackingStartDate, todayKey);
+    final streak = PrayerStreakCalculator.compute(
+      settings: settings,
+      entries: streakHistory,
+      now: instant,
+    );
+
     return CalendarState(
       month: first,
       now: instant,
@@ -870,6 +895,7 @@ class CalendarNotifier extends AsyncNotifier<CalendarState> {
       qadaDoneCount: qadaDone,
       missedCount: missed,
       trackingStartKey: settings.trackingStartDate,
+      streak: streak,
     );
   }
 
@@ -970,9 +996,7 @@ class CalendarNotifier extends AsyncNotifier<CalendarState> {
     await ref
         .read(sunnahRepositoryProvider)
         .toggle(dateKey, sunnah, defaultRakahs: defaultRakahs);
-    await ref
-        .read(reminderSchedulerProvider)
-        .onSunnahChanged(dateKey, sunnah);
+    await ref.read(reminderSchedulerProvider).onSunnahChanged(dateKey, sunnah);
     await refresh();
     ref.invalidate(todayProvider);
     ref.invalidate(sunnahEntriesForDateProvider(dateKey));
@@ -986,9 +1010,7 @@ class CalendarNotifier extends AsyncNotifier<CalendarState> {
     await ref
         .read(sunnahRepositoryProvider)
         .upsertRakahs(dateKey, sunnah, rakahs);
-    await ref
-        .read(reminderSchedulerProvider)
-        .onSunnahChanged(dateKey, sunnah);
+    await ref.read(reminderSchedulerProvider).onSunnahChanged(dateKey, sunnah);
     await refresh();
     ref.invalidate(todayProvider);
     ref.invalidate(sunnahEntriesForDateProvider(dateKey));
@@ -996,9 +1018,7 @@ class CalendarNotifier extends AsyncNotifier<CalendarState> {
 
   Future<void> removeSunnah(String dateKey, SunnahType sunnah) async {
     await ref.read(sunnahRepositoryProvider).remove(dateKey, sunnah);
-    await ref
-        .read(reminderSchedulerProvider)
-        .onSunnahChanged(dateKey, sunnah);
+    await ref.read(reminderSchedulerProvider).onSunnahChanged(dateKey, sunnah);
     await refresh();
     ref.invalidate(todayProvider);
     ref.invalidate(sunnahEntriesForDateProvider(dateKey));

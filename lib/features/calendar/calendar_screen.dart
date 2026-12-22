@@ -250,6 +250,17 @@ class _CalendarBodyState extends ConsumerState<_CalendarBody>
               value: state.missedCount,
               color: context.prayerStatusColors.missed,
             ),
+            _SummaryChip(
+              label: ArabicStrings.streakGold,
+              value: state.streak.goldCurrent,
+              color: const Color(0xFFD4A017),
+            ),
+            if (state.streak.silverCurrent != state.streak.goldCurrent)
+              _SummaryChip(
+                label: ArabicStrings.streakSilver,
+                value: state.streak.silverCurrent,
+                color: const Color(0xFF6B7280),
+              ),
           ],
         ),
         const SizedBox(height: 16),
