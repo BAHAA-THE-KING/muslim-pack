@@ -43,8 +43,8 @@ class AlarmId {
     return followupBase + (dayOffset * 10) + prayer.index;
   }
 
-  /// Notification id for a one-shot timed Nafl reminder (Ishraq, Duha, Witr,
-  /// Qiyam indices 0..3).
+  /// Notification id for a one-shot timed Nafl reminder.
+  /// Index 0 was Ishraq and is left unused so Duha stays on index 1.
   static int timedNafl(String dateKey, int timedIndex) {
     final dayOffset = _dayOffset(dateKey);
     return timedNaflBase + (dayOffset * 10) + timedIndex;

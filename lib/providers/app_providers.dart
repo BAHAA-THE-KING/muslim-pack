@@ -354,12 +354,6 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
     return _persist(current.copyWith(sunnahShowWitrAfterIsha: value));
   }
 
-  Future<void> setSunnahRemindIshraq(bool value) {
-    final current = state.value;
-    if (current == null) return Future.value();
-    return _persist(current.copyWith(sunnahRemindIshraq: value));
-  }
-
   Future<void> setSunnahRemindDuha(bool value) {
     final current = state.value;
     if (current == null) return Future.value();

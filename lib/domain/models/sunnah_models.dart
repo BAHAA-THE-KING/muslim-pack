@@ -142,18 +142,7 @@ enum SunnahType {
     2,
   ),
 
-  // ---- Independent daily Nawafil: 4 items ------------------------------
-  ishraq(
-    'ishraq',
-    'صلاة الإشراق',
-    SunnahCategory.dailyNawafil,
-    SunnahTiming.independent,
-    null,
-    2,
-    2,
-    4,
-    2,
-  ),
+  // ---- Independent daily Nawafil: 3 items ------------------------------
   duha(
     'duha',
     'صلاة الضحى',
@@ -325,6 +314,8 @@ enum SunnahType {
       isFriday && fridayNameAr != null ? fridayNameAr! : nameAr;
 
   static SunnahType? tryFromDbKey(String key) {
+    // Older installs logged Ishraq separately. It is the same prayer as Duha.
+    if (key == 'ishraq') return SunnahType.duha;
     for (final type in SunnahType.values) {
       if (type.dbKey == key) return type;
     }
@@ -335,7 +326,8 @@ enum SunnahType {
 extension SunnahTypeTimedReminder on SunnahType {
   /// Index in the 3_100_000 AlarmId range, or null for reminder-free types.
   int? get timedReminderIndex => switch (this) {
-    SunnahType.ishraq => 0,
+    // Keep the historical slots so already-scheduled Duha/Witr/Qiyam
+    // notifications keep the same ids after Ishraq is removed.
     SunnahType.duha => 1,
     SunnahType.witr => 2,
     SunnahType.qiyam => 3,
@@ -347,9 +339,8 @@ extension SunnahTypeTimedReminder on SunnahType {
 class SunnahCatalog {
   const SunnahCatalog._();
 
-  /// The four independently toggleable timed Nafl reminders.
+  /// The independently toggleable timed Nafl reminders.
   static const List<SunnahType> timedReminderTypes = [
-    SunnahType.ishraq,
     SunnahType.duha,
     SunnahType.witr,
     SunnahType.qiyam,
@@ -482,21 +473,11 @@ class SunnahCatalog {
   /// has no timed reminder.
   static NaflWindow? timedReminderWindow(
     SunnahType type,
-    PrayerDayTimes times, {
-    required bool ishraqReminderEnabled,
-  }) {
+    PrayerDayTimes times,
+  ) {
     switch (type) {
-      case SunnahType.ishraq:
-        return NaflWindow(
-          sunnah: type,
-          dateKey: times.dateKey,
-          start: times.sunrise.add(const Duration(minutes: 15)),
-          end: times.sunrise.add(const Duration(minutes: 45)),
-        );
       case SunnahType.duha:
-        final start = times.sunrise.add(
-          Duration(minutes: ishraqReminderEnabled ? 45 : 20),
-        );
+        final start = times.sunrise.add(const Duration(minutes: 15));
         final end = times.dhuhr.subtract(const Duration(minutes: 15));
         if (!end.isAfter(start)) return null;
         return NaflWindow(
@@ -545,10 +526,6 @@ class SunnahCatalog {
     DateTime now,
   ) {
     switch (type) {
-      case SunnahType.ishraq:
-        final start = times.sunrise.add(const Duration(minutes: 15));
-        final end = times.sunrise.add(const Duration(minutes: 45));
-        return !now.isBefore(start) && now.isBefore(end);
       case SunnahType.duha:
         final start = times.sunrise.add(const Duration(minutes: 15));
         final end = times.dhuhr.subtract(const Duration(minutes: 15));

@@ -231,39 +231,19 @@ void main() {
       tomorrowFajr: DateTime(2026, 6, 13, 4, 0),
     );
 
-    test('Ishraq spans sunrise +15m to sunrise +45m', () {
+    test('Duha spans sunrise +15m until 15m before Dhuhr', () {
       final window = SunnahCatalog.timedReminderWindow(
-        SunnahType.ishraq,
+        SunnahType.duha,
         times,
-        ishraqReminderEnabled: true,
       )!;
       expect(window.start, DateTime(2026, 6, 12, 5, 15));
-      expect(window.end, DateTime(2026, 6, 12, 5, 45));
-    });
-
-    test('Duha start staggers with the Ishraq reminder toggle', () {
-      final withIshraq = SunnahCatalog.timedReminderWindow(
-        SunnahType.duha,
-        times,
-        ishraqReminderEnabled: true,
-      )!;
-      expect(withIshraq.start, DateTime(2026, 6, 12, 5, 45));
-      expect(withIshraq.end, DateTime(2026, 6, 12, 11, 45));
-
-      final withoutIshraq = SunnahCatalog.timedReminderWindow(
-        SunnahType.duha,
-        times,
-        ishraqReminderEnabled: false,
-      )!;
-      expect(withoutIshraq.start, DateTime(2026, 6, 12, 5, 20));
-      expect(withoutIshraq.end, DateTime(2026, 6, 12, 11, 45));
+      expect(window.end, DateTime(2026, 6, 12, 11, 45));
     });
 
     test('Witr and Qiyam end at tomorrow Fajr', () {
       final witr = SunnahCatalog.timedReminderWindow(
         SunnahType.witr,
         times,
-        ishraqReminderEnabled: true,
       )!;
       expect(witr.start, DateTime(2026, 6, 12, 20, 40));
       expect(witr.end, times.tomorrowFajr);
@@ -271,7 +251,6 @@ void main() {
       final qiyam = SunnahCatalog.timedReminderWindow(
         SunnahType.qiyam,
         times,
-        ishraqReminderEnabled: true,
       )!;
       expect(qiyam.start, DateTime(2026, 6, 13, 2, 40));
       expect(qiyam.end, times.tomorrowFajr);
@@ -279,20 +258,17 @@ void main() {
   });
 
   group('AppSettings timed reminder flags', () {
-    test('all four default ON when keys are missing from older backups', () {
+    test('remaining timed reminders default ON when keys are missing', () {
       final fromEmpty = AppSettings.fromMap(const {});
-      expect(fromEmpty.sunnahRemindIshraq, isTrue);
       expect(fromEmpty.sunnahRemindDuha, isTrue);
       expect(fromEmpty.sunnahRemindWitr, isTrue);
       expect(fromEmpty.sunnahRemindQiyam, isTrue);
 
       final legacy = Map<String, String>.from(AppSettings.defaultValues)
-        ..remove('sunnah_remind_ishraq')
         ..remove('sunnah_remind_duha')
         ..remove('sunnah_remind_witr')
         ..remove('sunnah_remind_qiyam');
       final restored = AppSettings.fromMap(legacy);
-      expect(restored.sunnahRemindIshraq, isTrue);
       expect(restored.sunnahRemindDuha, isTrue);
       expect(restored.sunnahRemindWitr, isTrue);
       expect(restored.sunnahRemindQiyam, isTrue);
@@ -300,14 +276,20 @@ void main() {
 
     test('flags persist through toMap and copyWith', () {
       final settings = AppSettings.defaults().copyWith(
-        sunnahRemindIshraq: false,
         sunnahRemindQiyam: false,
       );
       final roundTrip = AppSettings.fromMap(settings.toMap());
-      expect(roundTrip.sunnahRemindIshraq, isFalse);
       expect(roundTrip.sunnahRemindDuha, isTrue);
       expect(roundTrip.sunnahRemindWitr, isTrue);
       expect(roundTrip.sunnahRemindQiyam, isFalse);
+    });
+
+    test('legacy Ishraq rakah default is kept as the Duha default', () {
+      final restored = AppSettings.fromMap({
+        'sunnah_default_rakahs_json': '{"ishraq":4}',
+      });
+      expect(restored.sunnahDefaultRakahs['duha'], 4);
+      expect(restored.sunnahDefaultRakahs.containsKey('ishraq'), isFalse);
     });
   });
 
@@ -407,21 +389,20 @@ void main() {
       );
     });
 
-    test('schedules all four timed Nafl for the day when enabled', () async {
+    test('schedules the remaining timed Nafl for the day when enabled', () async {
       await save(baseSettings);
       await service.rescheduleAll(now: preSunrise);
 
-      final ishraqId = AlarmId.timedNafl(dateKey, 0);
       final duhaId = AlarmId.timedNafl(dateKey, 1);
       final witrId = AlarmId.timedNafl(dateKey, 2);
       final qiyamId = AlarmId.timedNafl(dateKey, 3);
 
-      expect(fake.scheduledSunnah[ishraqId], times.sunrise.add(const Duration(minutes: 15)));
-      expect(fake.scheduledSunnah[duhaId], times.sunrise.add(const Duration(minutes: 45)));
+      expect(fake.scheduledSunnah, isNot(contains(AlarmId.timedNafl(dateKey, 0))));
+      expect(fake.scheduledSunnah[duhaId], times.sunrise.add(const Duration(minutes: 15)));
       expect(fake.scheduledSunnah[witrId], times.isha.add(const Duration(minutes: 10)));
       expect(fake.scheduledSunnah[qiyamId], times.lastThirdOfTheNight);
 
-      for (final id in [ishraqId, duhaId, witrId, qiyamId]) {
+      for (final id in [duhaId, witrId, qiyamId]) {
         expect(fake.scheduledSunnahActions[id], SunnahReminderAction.markNaflDone);
         final decoded = jsonDecode(fake.scheduledSunnahPayloads[id]!) as Map;
         expect(decoded['dateKey'], dateKey);
@@ -431,17 +412,13 @@ void main() {
       }
     });
 
-    test('skips a disabled toggle and shifts Duha start earlier', () async {
-      await save(baseSettings.copyWith(sunnahRemindIshraq: false));
+    test('skips a disabled Duha reminder', () async {
+      await save(baseSettings.copyWith(sunnahRemindDuha: false));
       await service.rescheduleAll(now: preSunrise);
 
       expect(
         fake.scheduledSunnah,
-        isNot(contains(AlarmId.timedNafl(dateKey, 0))),
-      );
-      expect(
-        fake.scheduledSunnah[AlarmId.timedNafl(dateKey, 1)],
-        times.sunrise.add(const Duration(minutes: 20)),
+        isNot(contains(AlarmId.timedNafl(dateKey, 1))),
       );
     });
 
@@ -456,7 +433,7 @@ void main() {
       );
       expect(
         fake.scheduledSunnah,
-        contains(AlarmId.timedNafl(dateKey, 0)),
+        contains(AlarmId.timedNafl(dateKey, 1)),
       );
     });
 
@@ -499,12 +476,14 @@ void main() {
       await service.rescheduleAll(now: midDuha);
 
       final duhaId = AlarmId.timedNafl(dateKey, 1);
-      final ishraqId = AlarmId.timedNafl(dateKey, 0);
 
       expect(fake.shownSunnah[duhaId], SunnahReminderAction.markNaflDone);
       expect(fake.scheduledSunnah, isNot(contains(duhaId)));
-      expect(fake.shownSunnah, isNot(contains(ishraqId)));
-      expect(fake.scheduledSunnah, isNot(contains(ishraqId)));
+      expect(fake.shownSunnah, isNot(contains(AlarmId.timedNafl(dateKey, 0))));
+      expect(
+        fake.scheduledSunnah,
+        isNot(contains(AlarmId.timedNafl(dateKey, 0))),
+      );
 
       final expectedTimeout = times.dhuhr
           .subtract(const Duration(minutes: 15))

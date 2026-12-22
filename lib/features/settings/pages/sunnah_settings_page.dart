@@ -88,13 +88,6 @@ class _SunnahSettingsSection extends ConsumerWidget {
           ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text(ArabicStrings.sunnahRemindIshraq),
-            subtitle: const Text(ArabicStrings.sunnahRemindIshraqWindow),
-            value: settings.sunnahRemindIshraq,
-            onChanged: notifier.setSunnahRemindIshraq,
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
             title: const Text(ArabicStrings.sunnahRemindDuha),
             subtitle: const Text(ArabicStrings.sunnahRemindDuhaWindow),
             value: settings.sunnahRemindDuha,

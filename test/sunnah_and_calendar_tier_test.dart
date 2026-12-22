@@ -157,6 +157,24 @@ void main() {
       final afterRemove = await repository.getByDateKey('2026-06-12');
       expect(afterRemove.containsKey(SunnahType.witr), isFalse);
     });
+
+    test('legacy Ishraq logs are read as Duha and cleared with Duha', () async {
+      final db = await database.database;
+      await db.insert('daily_sunnahs', {
+        'date_key': '2026-06-12',
+        'sunnah_key': 'ishraq',
+        'rakahs': 2,
+        'completed_at': '2026-06-12T06:00:00.000',
+        'updated_at': '2026-06-12T06:00:00.000',
+      });
+
+      final loaded = await repository.getByDateKey('2026-06-12');
+      expect(loaded[SunnahType.duha]?.rakahs, 2);
+
+      await repository.remove('2026-06-12', SunnahType.duha);
+      expect(await repository.getByDateKey('2026-06-12'), isEmpty);
+      expect(await db.query('daily_sunnahs'), isEmpty);
+    });
   });
 
   group('Friday Rawatib rule', () {

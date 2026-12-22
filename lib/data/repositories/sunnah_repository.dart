@@ -40,7 +40,11 @@ class SunnahRepository {
     for (final row in rows) {
       final entry = DailySunnahEntry.tryFromMap(row);
       if (entry == null) continue;
-      result.putIfAbsent(entry.dateKey, () => {})[entry.sunnah] = entry;
+      _putEntry(
+        result.putIfAbsent(entry.dateKey, () => {}),
+        entry,
+        legacyIshraq: row['sunnah_key'] == _legacyIshraqKey,
+      );
     }
     return result;
   }
@@ -56,8 +60,12 @@ class SunnahRepository {
     final existing = await db.query(
       'daily_sunnahs',
       columns: ['sunnah_key'],
-      where: 'date_key = ? AND sunnah_key = ?',
-      whereArgs: [dateKey, sunnah.dbKey],
+      where: sunnah == SunnahType.duha
+          ? 'date_key = ? AND sunnah_key IN (?, ?)'
+          : 'date_key = ? AND sunnah_key = ?',
+      whereArgs: sunnah == SunnahType.duha
+          ? [dateKey, sunnah.dbKey, _legacyIshraqKey]
+          : [dateKey, sunnah.dbKey],
       limit: 1,
     );
     if (existing.isNotEmpty) {
@@ -99,14 +107,25 @@ class SunnahRepository {
       ).toMap(),
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
+    if (sunnah == SunnahType.duha) {
+      await db.delete(
+        'daily_sunnahs',
+        where: 'date_key = ? AND sunnah_key = ?',
+        whereArgs: [dateKey, _legacyIshraqKey],
+      );
+    }
   }
 
   Future<void> remove(String dateKey, SunnahType sunnah) async {
     final db = await _db();
     await db.delete(
       'daily_sunnahs',
-      where: 'date_key = ? AND sunnah_key = ?',
-      whereArgs: [dateKey, sunnah.dbKey],
+      where: sunnah == SunnahType.duha
+          ? 'date_key = ? AND sunnah_key IN (?, ?)'
+          : 'date_key = ? AND sunnah_key = ?',
+      whereArgs: sunnah == SunnahType.duha
+          ? [dateKey, sunnah.dbKey, _legacyIshraqKey]
+          : [dateKey, sunnah.dbKey],
     );
   }
 
@@ -116,8 +135,25 @@ class SunnahRepository {
     final result = <SunnahType, DailySunnahEntry>{};
     for (final row in rows) {
       final entry = DailySunnahEntry.tryFromMap(row);
-      if (entry != null) result[entry.sunnah] = entry;
+      if (entry == null) continue;
+      _putEntry(
+        result,
+        entry,
+        legacyIshraq: row['sunnah_key'] == _legacyIshraqKey,
+      );
     }
     return result;
   }
+
+  /// Prefer a real Duha row when an older Ishraq row maps onto the same prayer.
+  void _putEntry(
+    Map<SunnahType, DailySunnahEntry> target,
+    DailySunnahEntry entry, {
+    required bool legacyIshraq,
+  }) {
+    if (legacyIshraq && target.containsKey(SunnahType.duha)) return;
+    target[entry.sunnah] = entry;
+  }
+
+  static const _legacyIshraqKey = 'ishraq';
 }

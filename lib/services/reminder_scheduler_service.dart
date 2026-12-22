@@ -227,11 +227,7 @@ class ReminderSchedulerService {
         if (!_timedReminderEnabled(settings, type)) continue;
         if (settings.sunnahDisabledKeys.contains(type.dbKey)) continue;
         if (completed.contains(type)) continue;
-        final window = SunnahCatalog.timedReminderWindow(
-          type,
-          times,
-          ishraqReminderEnabled: settings.sunnahRemindIshraq,
-        );
+        final window = SunnahCatalog.timedReminderWindow(type, times);
         if (window == null) continue;
         if (!window.end.isAfter(instant)) continue;
         if (window.start.isAfter(horizonEnd)) continue;
@@ -281,7 +277,6 @@ class ReminderSchedulerService {
 
   bool _timedReminderEnabled(AppSettings settings, SunnahType type) {
     return switch (type) {
-      SunnahType.ishraq => settings.sunnahRemindIshraq,
       SunnahType.duha => settings.sunnahRemindDuha,
       SunnahType.witr => settings.sunnahRemindWitr,
       SunnahType.qiyam => settings.sunnahRemindQiyam,

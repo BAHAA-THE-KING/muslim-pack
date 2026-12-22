@@ -371,12 +371,9 @@ class ArabicStrings {
   static const sunnahSubtitleNote =
       'لا قضاء على السنن والنوافل؛ لكن يمكن تفعيل تذكيرات مؤقتة للنوافل، وتذكير بالسنن المرتبطة بعد أداء الفريضة.';
   static const sunnahTimedRemindersSection = 'تذكيرات النوافل';
-  static const sunnahRemindIshraq = 'تذكير صلاة الإشراق';
-  static const sunnahRemindIshraqWindow =
-      'من بعد الشروق بربع ساعة إلى 45 دقيقة';
   static const sunnahRemindDuha = 'تذكير صلاة الضحى';
   static const sunnahRemindDuhaWindow =
-      'من منتصف الضحى إلى قبل الظهر بربع ساعة';
+      'من بعد الشروق بربع ساعة إلى قبل الظهر بربع ساعة';
   static const sunnahRemindWitr = 'تذكير صلاة الوتر';
   static const sunnahRemindWitrWindow =
       'بعد العشاء بعشر دقائق إلى طلوع الفجر';

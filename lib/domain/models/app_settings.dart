@@ -37,7 +37,6 @@ class AppSettings {
     required this.sunnahShowNonConfirmed,
     required this.sunnahShowDailyNawafilCard,
     required this.sunnahShowWitrAfterIsha,
-    required this.sunnahRemindIshraq,
     required this.sunnahRemindDuha,
     required this.sunnahRemindWitr,
     required this.sunnahRemindQiyam,
@@ -76,7 +75,6 @@ class AppSettings {
   final bool sunnahShowNonConfirmed;
   final bool sunnahShowDailyNawafilCard;
   final bool sunnahShowWitrAfterIsha;
-  final bool sunnahRemindIshraq;
   final bool sunnahRemindDuha;
   final bool sunnahRemindWitr;
   final bool sunnahRemindQiyam;
@@ -133,7 +131,6 @@ class AppSettings {
       sunnahShowNonConfirmed: false,
       sunnahShowDailyNawafilCard: true,
       sunnahShowWitrAfterIsha: true,
-      sunnahRemindIshraq: true,
       sunnahRemindDuha: true,
       sunnahRemindWitr: true,
       sunnahRemindQiyam: true,
@@ -177,7 +174,6 @@ class AppSettings {
     'sunnah_show_non_confirmed': 'false',
     'sunnah_show_daily_nawafil_card': 'true',
     'sunnah_show_witr_after_isha': 'true',
-    'sunnah_remind_ishraq': 'true',
     'sunnah_remind_duha': 'true',
     'sunnah_remind_witr': 'true',
     'sunnah_remind_qiyam': 'true',
@@ -230,7 +226,6 @@ class AppSettings {
     bool? sunnahShowNonConfirmed,
     bool? sunnahShowDailyNawafilCard,
     bool? sunnahShowWitrAfterIsha,
-    bool? sunnahRemindIshraq,
     bool? sunnahRemindDuha,
     bool? sunnahRemindWitr,
     bool? sunnahRemindQiyam,
@@ -276,7 +271,6 @@ class AppSettings {
           sunnahShowDailyNawafilCard ?? this.sunnahShowDailyNawafilCard,
       sunnahShowWitrAfterIsha:
           sunnahShowWitrAfterIsha ?? this.sunnahShowWitrAfterIsha,
-      sunnahRemindIshraq: sunnahRemindIshraq ?? this.sunnahRemindIshraq,
       sunnahRemindDuha: sunnahRemindDuha ?? this.sunnahRemindDuha,
       sunnahRemindWitr: sunnahRemindWitr ?? this.sunnahRemindWitr,
       sunnahRemindQiyam: sunnahRemindQiyam ?? this.sunnahRemindQiyam,
@@ -330,7 +324,6 @@ class AppSettings {
       'sunnah_show_daily_nawafil_card':
           sunnahShowDailyNawafilCard.toString(),
       'sunnah_show_witr_after_isha': sunnahShowWitrAfterIsha.toString(),
-      'sunnah_remind_ishraq': sunnahRemindIshraq.toString(),
       'sunnah_remind_duha': sunnahRemindDuha.toString(),
       'sunnah_remind_witr': sunnahRemindWitr.toString(),
       'sunnah_remind_qiyam': sunnahRemindQiyam.toString(),
@@ -410,6 +403,10 @@ class AppSettings {
             sunnahRakahs[key] = value;
           }
         }
+        final legacyIshraq = sunnahRakahs.remove('ishraq');
+        if (legacyIshraq != null && !sunnahRakahs.containsKey('duha')) {
+          sunnahRakahs['duha'] = legacyIshraq;
+        }
       }
     } catch (_) {
       // Keep the default empty map on malformed JSON.
@@ -486,10 +483,6 @@ class AppSettings {
       sunnahShowWitrAfterIsha: _bool(
         merged['sunnah_show_witr_after_isha'],
         defaults.sunnahShowWitrAfterIsha,
-      ),
-      sunnahRemindIshraq: _bool(
-        merged['sunnah_remind_ishraq'],
-        defaults.sunnahRemindIshraq,
       ),
       sunnahRemindDuha: _bool(
         merged['sunnah_remind_duha'],
