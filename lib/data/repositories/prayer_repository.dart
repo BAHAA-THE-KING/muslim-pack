@@ -180,6 +180,27 @@ class PrayerRepository {
     );
   }
 
+  /// Missed calendar prayers, oldest day first. Same-day rows follow
+  /// [PrayerType] order rather than the alphabetical prayer key.
+  Future<List<DailyPrayerEntry>> listMissed({
+    DatabaseExecutor? executor,
+  }) async {
+    final db = executor ?? await _db();
+    final rows = await db.query(
+      'daily_prayers',
+      where: 'status = ?',
+      whereArgs: [PrayerStatus.missed.dbKey],
+      orderBy: 'date_key ASC',
+    );
+    final entries = rows.map(DailyPrayerEntry.fromMap).toList();
+    entries.sort((a, b) {
+      final byDate = a.dateKey.compareTo(b.dateKey);
+      if (byDate != 0) return byDate;
+      return a.prayer.index.compareTo(b.prayer.index);
+    });
+    return entries;
+  }
+
   Future<Map<PrayerType, int>> countMissedByPrayer({
     DatabaseExecutor? executor,
   }) async {

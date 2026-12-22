@@ -160,6 +160,11 @@ class ArabicStrings {
   static const editCustomQada = 'تعديل رصيد الفوائت المخصصة';
   static const qadaLogs = 'سجل القضاء';
   static const nothingRemaining = 'لا توجد فوائت متبقية، تقبل الله منك.';
+  static const qadaListTitle = 'الفوائت';
+  static const qadaSort = 'ترتيب';
+  static const qadaSortByType = 'حسب النوع';
+  static const qadaSortOldest = 'من الأقدم إلى الأحدث';
+  static const payThisQada = 'قضيت هذه الصلاة';
 
   // Resolve specific prayer
   static const resolvePrayerTitle = 'تسوية صلاة فائتة';

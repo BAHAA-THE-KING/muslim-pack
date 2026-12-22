@@ -1031,6 +1031,19 @@ class QadaNotifier extends AsyncNotifier<QadaGlobalSummary> {
     return result;
   }
 
+  Future<QadaPayResult> payCalendarMissed({
+    required String dateKey,
+    required PrayerType prayer,
+  }) async {
+    final result = await ref
+        .read(qadaRepositoryProvider)
+        .paySpecificCalendarMissed(dateKey: dateKey, prayer: prayer);
+    state = AsyncData(await ref.read(qadaRepositoryProvider).getSummary());
+    ref.invalidate(todayProvider);
+    ref.invalidate(calendarProvider);
+    return result;
+  }
+
   Future<bool> undo({PrayerType? filterPrayer}) async {
     final ok = await ref
         .read(qadaRepositoryProvider)

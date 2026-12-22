@@ -27,6 +27,7 @@ class QadaRepository {
               (row['count'] as int?) ?? 0,
     };
     final missed = await _prayerRepository.countMissedByPrayer();
+    final missedEntries = await _prayerRepository.listMissed();
 
     final logRows = await db.rawQuery('SELECT COUNT(*) AS cnt FROM qada_logs');
     final completedLogs = (logRows.first['cnt'] as int?) ?? 0;
@@ -50,6 +51,7 @@ class QadaRepository {
       ],
       completedQadaLogs: completedLogs,
       recentDailyPace: (recentCount / 7).ceil(),
+      missedEntries: missedEntries,
     );
   }
 
@@ -163,6 +165,53 @@ class QadaRepository {
         source: QadaResolvedSource.calendar,
         healedDateKey: healed,
         remainingTotal: (missed[prayer] ?? 1) - 1,
+      );
+    });
+  }
+
+  /// Makes up one dated missed prayer without touching the custom balance.
+  Future<QadaPayResult> paySpecificCalendarMissed({
+    required String dateKey,
+    required PrayerType prayer,
+    DateTime? now,
+  }) async {
+    final instant = now ?? DateTime.now();
+    final db = await _database.database;
+
+    return db.transaction((txn) async {
+      final rows = await txn.query(
+        'daily_prayers',
+        where: 'date_key = ? AND prayer = ?',
+        whereArgs: [dateKey, prayer.dbKey],
+        limit: 1,
+      );
+      if (rows.isEmpty ||
+          rows.first['status'] != PrayerStatus.missed.dbKey) {
+        return QadaPayResult.noneRemaining(prayer);
+      }
+
+      await txn.update(
+        'daily_prayers',
+        {
+          'status': PrayerStatus.qadaDone.dbKey,
+          'completed_at': instant.toIso8601String(),
+          'updated_at': instant.toIso8601String(),
+        },
+        where: 'date_key = ? AND prayer = ?',
+        whereArgs: [dateKey, prayer.dbKey],
+      );
+      await txn.insert('qada_logs', {
+        'prayer': prayer.dbKey,
+        'resolved_source': QadaResolvedSource.calendar.dbKey,
+        'resolved_date_key': dateKey,
+        'created_at': instant.toIso8601String(),
+      });
+      final missed = await _prayerRepository.countMissedByPrayer(executor: txn);
+      return QadaPayResult(
+        prayer: prayer,
+        source: QadaResolvedSource.calendar,
+        healedDateKey: dateKey,
+        remainingTotal: missed[prayer] ?? 0,
       );
     });
   }

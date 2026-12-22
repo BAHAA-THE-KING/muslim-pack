@@ -156,6 +156,56 @@ void main() {
       expect(result.remainingTotal, 0);
     });
 
+    test('summary lists missed calendar prayers from oldest to newest', () async {
+      final now = DateKeys.normalizeDay(DateTime.now());
+      final olderKey = DateKeys.toDateKey(now.subtract(const Duration(days: 3)));
+      final newerKey = DateKeys.toDateKey(now.subtract(const Duration(days: 1)));
+
+      await prayerRepository.upsert(
+        missedEntry(newerKey, PrayerType.isha, now),
+      );
+      await prayerRepository.upsert(
+        missedEntry(olderKey, PrayerType.maghrib, now),
+      );
+      await prayerRepository.upsert(
+        missedEntry(olderKey, PrayerType.fajr, now),
+      );
+
+      final summary = await qadaRepository.getSummary();
+
+      expect(
+        summary.missedEntries.map((entry) => '${entry.dateKey}:${entry.prayer.dbKey}'),
+        ['$olderKey:fajr', '$olderKey:maghrib', '$newerKey:isha'],
+      );
+    });
+
+    test('paySpecificCalendarMissed heals that day and leaves custom debt', () async {
+      final now = DateKeys.normalizeDay(DateTime.now());
+      final olderKey = DateKeys.toDateKey(now.subtract(const Duration(days: 2)));
+      final newerKey = DateKeys.toDateKey(now.subtract(const Duration(days: 1)));
+      await qadaRepository.setCustomDebt(PrayerType.asr, 2);
+      await prayerRepository.upsert(missedEntry(olderKey, PrayerType.asr, now));
+      await prayerRepository.upsert(missedEntry(newerKey, PrayerType.asr, now));
+
+      final result = await qadaRepository.paySpecificCalendarMissed(
+        dateKey: newerKey,
+        prayer: PrayerType.asr,
+        now: now,
+      );
+
+      expect(result.paid, isTrue);
+      expect(result.healedDateKey, newerKey);
+      expect(await qadaRepository.getCustomCount(PrayerType.asr), 2);
+      expect(
+        (await prayerRepository.getEntry(olderKey, PrayerType.asr))?.status,
+        PrayerStatus.missed,
+      );
+      expect(
+        (await prayerRepository.getEntry(newerKey, PrayerType.asr))?.status,
+        PrayerStatus.qadaDone,
+      );
+    });
+
     test('summary combines custom debt with calendar misses', () async {
       await qadaRepository.setCustomDebt(PrayerType.asr, 4);
       final todayKey = DateKeys.todayKey();

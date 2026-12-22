@@ -2,10 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants/arabic_strings.dart';
+import '../../core/utils/date_keys.dart';
+import '../../core/utils/month_names.dart';
+import '../../domain/models/app_settings.dart';
+import '../../domain/models/daily_prayer_entry.dart';
 import '../../domain/models/enums.dart';
 import '../../domain/models/qada_models.dart';
 import '../../providers/app_providers.dart';
 import 'bulk_qada_sheet.dart';
+
+enum _QadaListSort { byType, oldestFirst }
 
 class QadaScreen extends ConsumerWidget {
   const QadaScreen({super.key});
@@ -33,18 +39,31 @@ class QadaScreen extends ConsumerWidget {
           ),
         ),
       ),
-      data: (summary) => _QadaBody(summary: summary),
+      data: (summary) => _QadaBody(
+        summary: summary,
+        settings: ref.watch(settingsProvider).value ?? AppSettings.defaults(),
+      ),
     );
   }
 }
 
-class _QadaBody extends ConsumerWidget {
-  const _QadaBody({required this.summary});
+class _QadaBody extends ConsumerStatefulWidget {
+  const _QadaBody({required this.summary, required this.settings});
 
   final QadaGlobalSummary summary;
+  final AppSettings settings;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_QadaBody> createState() => _QadaBodyState();
+}
+
+class _QadaBodyState extends ConsumerState<_QadaBody> {
+  _QadaListSort _sort = _QadaListSort.byType;
+
+  QadaGlobalSummary get summary => widget.summary;
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
@@ -144,12 +163,63 @@ class _QadaBody extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 16),
-        for (final prayer in PrayerType.values)
-          _PrayerQadaCard(
-            item: summary.forPrayer(prayer),
-            onPay: () => _pay(context, ref, prayer),
-            onEdit: () => _editCustomDebt(context, ref, prayer, summary),
-          ),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                ArabicStrings.qadaListTitle,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            PopupMenuButton<_QadaListSort>(
+              tooltip: ArabicStrings.qadaSort,
+              initialValue: _sort,
+              onSelected: (value) => setState(() => _sort = value),
+              itemBuilder: (context) => [
+                CheckedPopupMenuItem(
+                  value: _QadaListSort.byType,
+                  checked: _sort == _QadaListSort.byType,
+                  child: const Text(ArabicStrings.qadaSortByType),
+                ),
+                CheckedPopupMenuItem(
+                  value: _QadaListSort.oldestFirst,
+                  checked: _sort == _QadaListSort.oldestFirst,
+                  child: const Text(ArabicStrings.qadaSortOldest),
+                ),
+              ],
+              icon: const Icon(Icons.sort_rounded),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (_sort == _QadaListSort.byType)
+          for (final prayer in PrayerType.values)
+            _PrayerQadaCard(
+              item: summary.forPrayer(prayer),
+              onPay: () => _pay(context, ref, prayer),
+              onEdit: () => _editCustomDebt(context, ref, prayer, summary),
+            )
+        else ...[
+          for (final prayer in PrayerType.values)
+            if (summary.forPrayer(prayer).customCount > 0)
+              _PrayerQadaCard(
+                item: PrayerDebtItem(
+                  prayer: prayer,
+                  customCount: summary.forPrayer(prayer).customCount,
+                  calendarMissedCount: 0,
+                ),
+                onPay: () => _pay(context, ref, prayer),
+                onEdit: () => _editCustomDebt(context, ref, prayer, summary),
+              ),
+          for (final entry in summary.missedEntries)
+            _DatedQadaCard(
+              entry: entry,
+              useShamiMonthNames: widget.settings.useShamiMonthNames,
+              onPay: () => _payDated(context, ref, entry),
+            ),
+        ],
         if (!summary.hasDebt)
           Padding(
             padding: const EdgeInsets.only(top: 24),
@@ -162,6 +232,47 @@ class _QadaBody extends ConsumerWidget {
             ),
           ),
       ],
+    );
+  }
+
+  Future<void> _payDated(
+    BuildContext context,
+    WidgetRef ref,
+    DailyPrayerEntry entry,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final result = await ref.read(qadaProvider.notifier).payCalendarMissed(
+      dateKey: entry.dateKey,
+      prayer: entry.prayer,
+    );
+    if (!context.mounted) return;
+    if (!result.paid) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            ArabicStrings.noRemainingDebt.replaceFirst(
+              '%s',
+              entry.prayer.nameForDateKey(entry.dateKey),
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          ArabicStrings.qadaHealedCalendar
+              .replaceFirst('%s', entry.prayer.nameForDateKey(entry.dateKey))
+              .replaceFirst('%s', entry.dateKey),
+        ),
+        action: SnackBarAction(
+          label: ArabicStrings.undo,
+          onPressed: () => ref.read(qadaProvider.notifier).undo(
+            filterPrayer: entry.prayer,
+          ),
+        ),
+      ),
     );
   }
 
@@ -356,6 +467,59 @@ class _PrayerQadaCard extends StatelessWidget {
                   icon: const Icon(Icons.edit_rounded),
                 ),
               ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DatedQadaCard extends StatelessWidget {
+  const _DatedQadaCard({
+    required this.entry,
+    required this.useShamiMonthNames,
+    required this.onPay,
+  });
+
+  final DailyPrayerEntry entry;
+  final bool useShamiMonthNames;
+  final VoidCallback onPay;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final date = DateKeys.fromDateKey(entry.dateKey);
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              entry.prayer.nameForDateKey(entry.dateKey),
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              GregorianMonthNames.formatFullDate(
+                date,
+                useShamiNames: useShamiMonthNames,
+              ),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.tonal(
+                onPressed: onPay,
+                child: const Text(ArabicStrings.payThisQada),
+              ),
             ),
           ],
         ),

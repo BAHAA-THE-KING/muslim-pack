@@ -1,3 +1,4 @@
+import 'daily_prayer_entry.dart';
 import 'enums.dart';
 
 class PrayerDebtItem {
@@ -29,11 +30,15 @@ class QadaGlobalSummary {
     required this.items,
     required this.completedQadaLogs,
     required this.recentDailyPace,
+    this.missedEntries = const [],
   });
 
   final List<PrayerDebtItem> items;
   final int completedQadaLogs;
   final int recentDailyPace;
+
+  /// Missed calendar prayers, oldest date first and then prayer order.
+  final List<DailyPrayerEntry> missedEntries;
 
   int get totalCustomCount =>
       items.fold(0, (sum, item) => sum + item.customCount);
