@@ -271,6 +271,9 @@ class ArabicStrings {
   static const alarmBody = 'حي على الصلاة';
   static const alarmReminderNumber = 'تذكير رقم %s - لم تسجل الصلاة بعد';
   static const alarmPrayedButton = 'صليت (إيقاف وتسجيل الصلاة)';
+  static const alarmSunnahDoneButton = 'صليت (إيقاف وتسجيل %s)';
+  static const alarmSunnahFollowupDoneButton = 'سجّلتها (إيقاف وتسجيل السنن)';
+  static const alarmSunnahBody = 'حان وقت %s';
   static const alarmSnoozeButton = 'تذكير بعد %s دقيقة';
   static const alarmStopped = 'تم إيقاف المنبه';
 
@@ -380,6 +383,9 @@ class ArabicStrings {
   static const sunnahRemindQiyam = 'تذكير قيام الليل';
   static const sunnahRemindQiyamWindow =
       'من بداية الثلث الأخير من الليل إلى الفجر';
+  static const sunnahReminderAlarm = 'منبه كامل الشاشة لتذكيرات السنن';
+  static const sunnahReminderAlarmDesc =
+      'يرن منبه الصلاة عند تذكير النافلة أو السنن بعد الفريضة، بدل الإشعار.';
   static const sunnahEnableTracking = 'تفعيل تتبع السنن والنوافل';
   static const sunnahShowNonConfirmed = 'إظهار السنن غير المؤكدة';
   static const sunnahShowNonConfirmedDesc =

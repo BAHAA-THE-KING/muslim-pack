@@ -40,6 +40,7 @@ class AppSettings {
     required this.sunnahRemindDuha,
     required this.sunnahRemindWitr,
     required this.sunnahRemindQiyam,
+    required this.sunnahReminderAlarm,
     required this.sunnahDisabledKeys,
     required this.sunnahDefaultRakahs,
     required this.calendarTierStylesEnabled,
@@ -78,6 +79,10 @@ class AppSettings {
   final bool sunnahRemindDuha;
   final bool sunnahRemindWitr;
   final bool sunnahRemindQiyam;
+
+  /// When true, Sunnah reminders ring the full-screen alarm instead of a
+  /// notification. Defaults off so existing installs keep notifications.
+  final bool sunnahReminderAlarm;
   final Set<String> sunnahDisabledKeys;
   final Map<String, int> sunnahDefaultRakahs;
   final bool calendarTierStylesEnabled;
@@ -134,6 +139,7 @@ class AppSettings {
       sunnahRemindDuha: true,
       sunnahRemindWitr: true,
       sunnahRemindQiyam: true,
+      sunnahReminderAlarm: false,
       sunnahDisabledKeys: const <String>{},
       sunnahDefaultRakahs: const <String, int>{},
       calendarTierStylesEnabled: true,
@@ -177,6 +183,7 @@ class AppSettings {
     'sunnah_remind_duha': 'true',
     'sunnah_remind_witr': 'true',
     'sunnah_remind_qiyam': 'true',
+    'sunnah_reminder_alarm': 'false',
     'sunnah_disabled_keys_json': '[]',
     'sunnah_default_rakahs_json': '{}',
     'calendar_tier_styles_enabled': 'true',
@@ -229,6 +236,7 @@ class AppSettings {
     bool? sunnahRemindDuha,
     bool? sunnahRemindWitr,
     bool? sunnahRemindQiyam,
+    bool? sunnahReminderAlarm,
     Set<String>? sunnahDisabledKeys,
     Map<String, int>? sunnahDefaultRakahs,
     bool? calendarTierStylesEnabled,
@@ -274,6 +282,7 @@ class AppSettings {
       sunnahRemindDuha: sunnahRemindDuha ?? this.sunnahRemindDuha,
       sunnahRemindWitr: sunnahRemindWitr ?? this.sunnahRemindWitr,
       sunnahRemindQiyam: sunnahRemindQiyam ?? this.sunnahRemindQiyam,
+      sunnahReminderAlarm: sunnahReminderAlarm ?? this.sunnahReminderAlarm,
       sunnahDisabledKeys: sunnahDisabledKeys ?? this.sunnahDisabledKeys,
       sunnahDefaultRakahs:
           sunnahDefaultRakahs ?? this.sunnahDefaultRakahs,
@@ -327,6 +336,7 @@ class AppSettings {
       'sunnah_remind_duha': sunnahRemindDuha.toString(),
       'sunnah_remind_witr': sunnahRemindWitr.toString(),
       'sunnah_remind_qiyam': sunnahRemindQiyam.toString(),
+      'sunnah_reminder_alarm': sunnahReminderAlarm.toString(),
       'sunnah_disabled_keys_json': jsonEncode(sunnahDisabledKeys.toList()),
       'sunnah_default_rakahs_json': jsonEncode(sunnahDefaultRakahs),
       'calendar_tier_styles_enabled': calendarTierStylesEnabled.toString(),
@@ -495,6 +505,10 @@ class AppSettings {
       sunnahRemindQiyam: _bool(
         merged['sunnah_remind_qiyam'],
         defaults.sunnahRemindQiyam,
+      ),
+      sunnahReminderAlarm: _bool(
+        merged['sunnah_reminder_alarm'],
+        defaults.sunnahReminderAlarm,
       ),
       sunnahDisabledKeys: disabledSunnahKeys,
       sunnahDefaultRakahs: sunnahRakahs,

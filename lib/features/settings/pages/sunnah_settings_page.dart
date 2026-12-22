@@ -107,6 +107,13 @@ class _SunnahSettingsSection extends ConsumerWidget {
             value: settings.sunnahRemindQiyam,
             onChanged: notifier.setSunnahRemindQiyam,
           ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text(ArabicStrings.sunnahReminderAlarm),
+            subtitle: const Text(ArabicStrings.sunnahReminderAlarmDesc),
+            value: settings.sunnahReminderAlarm,
+            onChanged: notifier.setSunnahReminderAlarm,
+          ),
           const SizedBox(height: 4),
           Theme(
             data: theme.copyWith(dividerColor: Colors.transparent),

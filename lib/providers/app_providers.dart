@@ -372,6 +372,12 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
     return _persist(current.copyWith(sunnahRemindQiyam: value));
   }
 
+  Future<void> setSunnahReminderAlarm(bool value) {
+    final current = state.value;
+    if (current == null) return Future.value();
+    return _persist(current.copyWith(sunnahReminderAlarm: value));
+  }
+
   Future<void> setSunnahEnabledKey(SunnahType type, bool enabled) {
     final current = state.value;
     if (current == null) return Future.value();

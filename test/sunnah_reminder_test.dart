@@ -263,25 +263,30 @@ void main() {
       expect(fromEmpty.sunnahRemindDuha, isTrue);
       expect(fromEmpty.sunnahRemindWitr, isTrue);
       expect(fromEmpty.sunnahRemindQiyam, isTrue);
+      expect(fromEmpty.sunnahReminderAlarm, isFalse);
 
       final legacy = Map<String, String>.from(AppSettings.defaultValues)
         ..remove('sunnah_remind_duha')
         ..remove('sunnah_remind_witr')
-        ..remove('sunnah_remind_qiyam');
+        ..remove('sunnah_remind_qiyam')
+        ..remove('sunnah_reminder_alarm');
       final restored = AppSettings.fromMap(legacy);
       expect(restored.sunnahRemindDuha, isTrue);
       expect(restored.sunnahRemindWitr, isTrue);
       expect(restored.sunnahRemindQiyam, isTrue);
+      expect(restored.sunnahReminderAlarm, isFalse);
     });
 
     test('flags persist through toMap and copyWith', () {
       final settings = AppSettings.defaults().copyWith(
         sunnahRemindQiyam: false,
+        sunnahReminderAlarm: true,
       );
       final roundTrip = AppSettings.fromMap(settings.toMap());
       expect(roundTrip.sunnahRemindDuha, isTrue);
       expect(roundTrip.sunnahRemindWitr, isTrue);
       expect(roundTrip.sunnahRemindQiyam, isFalse);
+      expect(roundTrip.sunnahReminderAlarm, isTrue);
     });
 
     test('legacy Ishraq rakah default is kept as the Duha default', () {
@@ -412,6 +417,27 @@ void main() {
       }
     });
 
+    test('alarm mode skips timed Nafl notifications', () async {
+      await save(baseSettings.copyWith(sunnahReminderAlarm: true));
+      await service.rescheduleAll(now: preSunrise);
+
+      expect(fake.scheduledSunnah, isEmpty);
+      expect(fake.shownSunnah, isEmpty);
+    });
+
+    test('alarm mode does not show an active timed window as a notification',
+        () async {
+      await save(baseSettings.copyWith(sunnahReminderAlarm: true));
+      final midDuha = times.sunrise.add(const Duration(minutes: 50));
+      await service.rescheduleAll(now: midDuha);
+
+      expect(
+        fake.shownSunnah,
+        isNot(contains(AlarmId.timedNafl(dateKey, 1))),
+      );
+      expect(fake.scheduledSunnah, isEmpty);
+    });
+
     test('skips a disabled Duha reminder', () async {
       await save(baseSettings.copyWith(sunnahRemindDuha: false));
       await service.rescheduleAll(now: preSunrise);
@@ -540,6 +566,17 @@ void main() {
       expect(
         fake.shownTimeouts[followupId],
         window.missedCutoffAt.difference(now),
+      );
+    });
+
+    test('alarm mode does not post the follow-up as a notification', () async {
+      await save(baseSettings.copyWith(sunnahReminderAlarm: true));
+      final now = times.dhuhr.add(const Duration(minutes: 10));
+      await service.onPrayerCompleted(dateKey, PrayerType.dhuhr, now: now);
+
+      expect(
+        fake.shownSunnah,
+        isNot(contains(AlarmId.followup(dateKey, PrayerType.dhuhr))),
       );
     });
 
