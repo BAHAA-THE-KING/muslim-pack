@@ -9,7 +9,9 @@ import '../../core/utils/hijri_converter.dart';
 import '../../core/utils/month_names.dart';
 import '../../domain/models/calendar_day_tier.dart';
 import '../../domain/models/enums.dart';
+import '../../domain/models/sunnah_models.dart';
 import '../../providers/app_providers.dart';
+import 'calendar_sunnah_stars.dart';
 import 'day_detail_sheet.dart';
 
 class CalendarScreen extends ConsumerWidget {
@@ -38,7 +40,10 @@ class CalendarScreen extends ConsumerWidget {
             children: [
               const Icon(Icons.error_outline_rounded, size: 44),
               const SizedBox(height: 12),
-              Text('${ArabicStrings.errorGeneric}\n$error', textAlign: TextAlign.center),
+              Text(
+                '${ArabicStrings.errorGeneric}\n$error',
+                textAlign: TextAlign.center,
+              ),
               const SizedBox(height: 16),
               FilledButton(
                 onPressed: () => ref.invalidate(calendarProvider),
@@ -287,13 +292,19 @@ class _CalendarBodyState extends ConsumerState<_CalendarBody>
               isToday: DateKeys.isSameDay(date, state.now),
               tracked: state.isTracked(dateKey),
               statuses: state.statusesFor(dateKey),
+              sunnahs: state.settings.sunnahEnabled
+                  ? state.sunnahsFor(dateKey).keys.toSet()
+                  : const <SunnahType>{},
               tier: tier,
               shimmer: tier == CalendarDayTier.mythic ? shimmer : null,
             );
           },
         ),
         const SizedBox(height: 16),
-        _Legend(tiersEnabled: state.settings.calendarTierStylesEnabled),
+        _Legend(
+          tiersEnabled: state.settings.calendarTierStylesEnabled,
+          sunnahStarsEnabled: state.settings.sunnahEnabled,
+        ),
         const SizedBox(height: 6),
         Text(
           ArabicStrings.tapDayToInspect,
@@ -328,7 +339,11 @@ class _SummaryChip extends StatelessWidget {
       ),
       child: Text(
         '$label: $value',
-        style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 12),
+        style: TextStyle(
+          color: color,
+          fontWeight: FontWeight.w700,
+          fontSize: 12,
+        ),
       ),
     );
   }
@@ -341,6 +356,7 @@ class _DayCell extends StatelessWidget {
     required this.isToday,
     required this.tracked,
     required this.statuses,
+    required this.sunnahs,
     required this.tier,
     required this.shimmer,
   });
@@ -350,6 +366,7 @@ class _DayCell extends StatelessWidget {
   final bool isToday;
   final bool tracked;
   final Map<PrayerType, PrayerStatus> statuses;
+  final Set<SunnahType> sunnahs;
   final CalendarDayTier tier;
   final Animation<double>? shimmer;
 
@@ -382,6 +399,10 @@ class _DayCell extends StatelessWidget {
 
     final content = Stack(
       children: [
+        if (sunnahs.isNotEmpty)
+          Positioned.fill(
+            child: CalendarSunnahStars(dateKey: dateKey, sunnahs: sunnahs),
+          ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
           child: Column(
@@ -455,7 +476,12 @@ class _DayCell extends StatelessWidget {
     );
 
     final framed = tier == CalendarDayTier.mythic
-        ? MythicFrame(style: style, shimmer: shimmer, radius: 12, child: decorated)
+        ? MythicFrame(
+            style: style,
+            shimmer: shimmer,
+            radius: 12,
+            child: decorated,
+          )
         : decorated;
 
     return InkWell(
@@ -520,9 +546,10 @@ class _DayNumber extends StatelessWidget {
 }
 
 class _Legend extends StatelessWidget {
-  const _Legend({required this.tiersEnabled});
+  const _Legend({required this.tiersEnabled, required this.sunnahStarsEnabled});
 
   final bool tiersEnabled;
+  final bool sunnahStarsEnabled;
 
   @override
   Widget build(BuildContext context) {
@@ -560,6 +587,18 @@ class _Legend extends StatelessWidget {
               Text(item.$1, style: const TextStyle(fontSize: 11)),
             ],
           ),
+        if (sunnahStarsEnabled)
+          const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.star_rounded, size: 12, color: Color(0xFFF5C542)),
+              SizedBox(width: 5),
+              Text(
+                ArabicStrings.calendarSunnahStarsLegend,
+                style: TextStyle(fontSize: 11),
+              ),
+            ],
+          ),
         if (tiersEnabled)
           for (final item in tierItems)
             Row(
@@ -580,7 +619,8 @@ class _Legend extends StatelessWidget {
                     ),
                     borderRadius: BorderRadius.circular(4),
                     border: Border.all(
-                      color: palette.styleFor(item.$2).borderColor ??
+                      color:
+                          palette.styleFor(item.$2).borderColor ??
                           Theme.of(context).colorScheme.outline,
                       width: 1,
                     ),

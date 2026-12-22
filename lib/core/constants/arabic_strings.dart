@@ -133,6 +133,7 @@ class ArabicStrings {
   static const dayDetails = 'تفاصيل اليوم';
   static const noPrayersForDay = 'لا توجد صلوات مسجلة لهذا اليوم';
   static const tapDayToInspect = 'اضغط على أي يوم لعرض تفاصيله وتعديل حالته.';
+  static const calendarSunnahStarsLegend = 'سنن منجزة';
   static const calendarMonthEmpty = 'لا توجد بيانات لهذا الشهر بعد.';
 
   // Qada
